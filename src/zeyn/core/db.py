@@ -4,12 +4,30 @@ Supports PostgreSQL (primary) with automatic configuration from environment.
 """
 
 import os
+import sys
 from dotenv import load_dotenv
+
+load_dotenv()
+
+# On Windows, ensure installed PostgreSQL libpq DLLs are discoverable and AppLocker-safe
+if sys.platform == "win32":
+    for pg_bin in [
+        r"C:\Program Files\PostgreSQL\18\bin",
+        r"C:\Program Files\PostgreSQL\17\bin",
+        r"C:\Program Files\PostgreSQL\16\bin",
+    ]:
+        if os.path.exists(pg_bin) and pg_bin not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = pg_bin + ";" + os.environ.get("PATH", "")
+            try:
+                os.add_dll_directory(pg_bin)
+            except Exception:
+                pass
+            break
+    os.environ.setdefault("PSYCOPG_IMPL", "python")
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from src.zeyn.core.models import Base
-
-load_dotenv()
 
 DEFAULT_PG_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/zeyn_ai")
 FALLBACK_SQLITE_URL = os.getenv("FALLBACK_SQLITE_URL", "sqlite:///./zeyn_state.db")

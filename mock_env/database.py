@@ -5,12 +5,30 @@ Stores persisted business data (e.g. VendorApplication) for the mock environment
 
 from datetime import datetime, timezone
 import os
+import sys
 import uuid
 from dotenv import load_dotenv
-from sqlalchemy import Column, DateTime, Integer, String, create_engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 load_dotenv()
+
+# On Windows, ensure installed PostgreSQL libpq DLLs are discoverable and AppLocker-safe
+if sys.platform == "win32":
+    for pg_bin in [
+        r"C:\Program Files\PostgreSQL\18\bin",
+        r"C:\Program Files\PostgreSQL\17\bin",
+        r"C:\Program Files\PostgreSQL\16\bin",
+    ]:
+        if os.path.exists(pg_bin) and pg_bin not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = pg_bin + ";" + os.environ.get("PATH", "")
+            try:
+                os.add_dll_directory(pg_bin)
+            except Exception:
+                pass
+            break
+    os.environ.setdefault("PSYCOPG_IMPL", "python")
+
+from sqlalchemy import Column, DateTime, Integer, String, create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 DEFAULT_MOCK_DB_URL = os.getenv("MOCK_DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/zeyn_mock")
 FALLBACK_MOCK_SQLITE_URL = os.getenv("FALLBACK_MOCK_SQLITE_URL", "sqlite:///./zeyn_mock.db")
