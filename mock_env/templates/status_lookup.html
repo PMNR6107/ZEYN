@@ -41,9 +41,18 @@
                 <div class="field"><strong>Company:</strong> <span id="record-company">{{ application.company_name }}</span></div>
                 <div class="field"><strong>Registered At:</strong> <span>{{ application.created_at }}</span></div>
             </div>
+            {% elif profile_update %}
+            <div id="status-record-found" class="result-box found">
+                <div class="field"><strong>Status:</strong> <span id="record-status">{{ profile_update.status }}</span></div>
+                <div class="field"><strong>Reference:</strong> <span id="record-reference">{{ profile_update.update_id }}</span></div>
+                <div class="field"><strong>Employee ID:</strong> <span>{{ profile_update.employee_id }}</span></div>
+                <div class="field"><strong>Department:</strong> <span>{{ profile_update.department }}</span></div>
+                <div class="field"><strong>Effective Date:</strong> <span>{{ profile_update.effective_date }}</span></div>
+                <div class="field"><strong>Applied At:</strong> <span>{{ profile_update.created_at }}</span></div>
+            </div>
             {% else %}
             <div id="status-record-not-found" class="result-box not-found">
-                <strong>NOT FOUND:</strong> No vendor application exists with reference ID <code>{{ reference }}</code> in persisted storage.
+                <strong>NOT FOUND:</strong> No record exists with reference ID <code>{{ reference }}</code> in persisted storage.
             </div>
             {% endif %}
         {% endif %}

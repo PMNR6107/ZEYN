@@ -7,6 +7,7 @@ Enforces the Three-Way Separation:
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone, date
 import os
 import random
 import re
@@ -18,7 +19,15 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from mock_env.config import FaultMode
-from mock_env.database import VendorApplication, get_mock_session, init_mock_db, reset_mock_db
+from mock_env.database import (
+    ALLOWED_DEPARTMENTS,
+    Employee,
+    EmployeeProfileUpdate,
+    VendorApplication,
+    get_mock_session,
+    init_mock_db,
+    reset_mock_db,
+)
 
 
 @asynccontextmanager
@@ -37,6 +46,11 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 def generate_reference_id() -> str:
     suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
     return f"VND-2026-{suffix}"
+
+
+def generate_update_id() -> str:
+    suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    return f"EPU-2026-{suffix}"
 
 
 @app.get("/portal/vendor-registration", response_class=HTMLResponse)
@@ -306,6 +320,195 @@ async def post_vendor_cancellation(
     )
 
 
+# =============================================================================
+# WORKFLOW 3: EMPLOYEE PROFILE UPDATE (WEB FORMS - V0.2)
+# =============================================================================
+
+@app.get("/portal/employee-update", response_class=HTMLResponse)
+async def get_employee_update(
+    request: Request,
+    fault_mode: Optional[str] = Query(default=None),
+    x_fault_mode: Optional[str] = Header(default=None),
+    transient: Optional[bool] = Query(default=None),
+    x_fault_transient: Optional[str] = Header(default=None),
+    layout_variant: Optional[str] = Query(default=None),
+    x_layout_variant: Optional[str] = Header(default=None),
+    employee_id: Optional[int] = Query(default=None)
+):
+    """Renders the employee profile update form (Workflow 3 / V0.2)."""
+    effective_fault_mode = x_fault_mode or fault_mode or FaultMode.NORMAL.value
+    effective_transient = (x_fault_transient.lower() in ["true", "1", "yes"]) if x_fault_transient else bool(transient)
+    effective_layout = x_layout_variant or layout_variant or "semantic"
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="employee_update_form.html",
+        context={
+            "fault_mode": effective_fault_mode,
+            "transient": effective_transient,
+            "layout_variant": effective_layout,
+            "error_message": None,
+            "form_data": {"employee_id": employee_id} if employee_id else {}
+        }
+    )
+    if effective_fault_mode != FaultMode.NORMAL.value:
+        response.set_cookie("zeyn_fault_mode", effective_fault_mode, max_age=60)
+        response.set_cookie("zeyn_transient", "true" if effective_transient else "false", max_age=60)
+        response.set_cookie("zeyn_layout", effective_layout, max_age=60)
+    return response
+
+
+@app.post("/portal/employee-update", response_class=HTMLResponse)
+async def post_employee_update(
+    request: Request,
+    employee_id: int = Form(...),
+    department: str = Form(...),
+    effective_date: str = Form(...),
+    manager_email: str = Form(...),
+    notes: Optional[str] = Form(default=None),
+    fault_mode: Optional[str] = Form(default=None),
+    x_fault_mode: Optional[str] = Header(default=None),
+    transient: Optional[str] = Form(default=None),
+    x_fault_transient: Optional[str] = Header(default=None),
+    layout_variant: Optional[str] = Form(default="semantic"),
+    x_layout_variant: Optional[str] = Header(default=None)
+):
+    """
+    Workflow 3 Employee Profile Update Action Endpoint.
+    Handles the 6 deterministic fault injection modes:
+    NORMAL, TIMEOUT, HTTP_500, SILENT_FAILURE, LAYOUT_SHIFT, VALIDATION_ERROR.
+    """
+    cookie_fault = request.cookies.get("zeyn_fault_mode")
+    cookie_transient = request.cookies.get("zeyn_transient")
+    is_transient = (x_fault_transient.lower() in ["true", "1", "yes"]) if x_fault_transient else (
+        (cookie_transient.lower() in ["true", "1", "yes"]) if cookie_transient else (str(transient).lower() in ["true", "1", "yes"])
+    )
+    mode_str = x_fault_mode or cookie_fault or fault_mode or FaultMode.NORMAL.value
+    try:
+        mode = FaultMode(mode_str)
+    except ValueError:
+        mode = FaultMode.NORMAL
+    effective_layout = x_layout_variant or request.cookies.get("zeyn_layout") or layout_variant or "semantic"
+
+    # Transient handling
+    if is_transient:
+        if not hasattr(app.state, "transient_history"):
+            app.state.transient_history = {}
+        key = f"emp_update_{employee_id}_{mode.value}"
+        attempts = app.state.transient_history.get(key, 0)
+        app.state.transient_history[key] = attempts + 1
+        if attempts >= 1:
+            mode = FaultMode.NORMAL
+
+    # 1. TIMEOUT FAULT
+    if mode == FaultMode.TIMEOUT:
+        await asyncio.sleep(12)
+        return Response("Gateway Timeout", status_code=504)
+
+    # 2. HTTP 500 FAULT
+    if mode == FaultMode.HTTP_500:
+        return Response("Internal Server Error: Employee profile lock contention (Simulated)", status_code=500)
+
+    # 3. VALIDATION ERROR FAULT
+    session = get_mock_session()
+    try:
+        emp_exists = session.query(Employee).filter_by(employee_id=employee_id).first() is not None
+    finally:
+        session.close()
+
+    is_valid_dept = department in ALLOWED_DEPARTMENTS
+    is_valid_email = "@" in manager_email and "." in manager_email
+    is_future_date = False
+    try:
+        dt = datetime.strptime(effective_date.strip(), "%Y-%m-%d").date()
+        today = datetime.now(timezone.utc).date()
+        is_future_date = (dt >= today)
+    except Exception:
+        is_future_date = False
+
+    if mode == FaultMode.VALIDATION_ERROR or not (emp_exists and is_valid_dept and is_valid_email and is_future_date):
+        error_reasons = []
+        if not emp_exists:
+            error_reasons.append(f"Employee ID {employee_id} does not exist in corporate directory.")
+        if not is_valid_dept:
+            error_reasons.append(f"Department '{department}' is not an authorized department.")
+        if not is_valid_email:
+            error_reasons.append("Manager email must be a valid email format.")
+        if not is_future_date:
+            error_reasons.append("Effective date must be a valid future or current date (YYYY-MM-DD).")
+        if mode == FaultMode.VALIDATION_ERROR and not error_reasons:
+            error_reasons.append("Simulated validation error: Department transfer policy restriction.")
+
+        return templates.TemplateResponse(
+            request=request,
+            name="employee_update_form.html",
+            context={
+                "fault_mode": mode.value,
+                "transient": is_transient,
+                "layout_variant": effective_layout,
+                "error_message": " ".join(error_reasons),
+                "form_data": {
+                    "employee_id": employee_id,
+                    "department": department,
+                    "effective_date": effective_date,
+                    "manager_email": manager_email,
+                    "notes": notes
+                }
+            },
+            status_code=422
+        )
+
+    update_id = generate_update_id()
+
+    # 4. SILENT FAILURE FAULT (ADVERSARIAL DROP)
+    if mode == FaultMode.SILENT_FAILURE:
+        # Intentionally SKIP database write!
+        # Render confirmation banner with generated update_id (Level T1 deceptive signal)
+        return templates.TemplateResponse(
+            request=request,
+            name="employee_update_confirmation.html",
+            context={
+                "update_id": update_id,
+                "employee_id": employee_id,
+                "department": department,
+                "effective_date": effective_date,
+                "status": "APPLIED"
+            }
+        )
+
+    # 5. NORMAL / NOMINAL (AND RECOVERED)
+    session = get_mock_session()
+    try:
+        update_record = EmployeeProfileUpdate(
+            update_id=update_id,
+            employee_id=employee_id,
+            department=department,
+            effective_date=effective_date,
+            manager_email=manager_email,
+            notes=notes,
+            status="APPLIED"
+        )
+        session.add(update_record)
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail=f"Database profile update failed: {e}")
+    finally:
+        session.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="employee_update_confirmation.html",
+        context={
+            "update_id": update_id,
+            "employee_id": employee_id,
+            "department": department,
+            "effective_date": effective_date,
+            "status": "APPLIED"
+        }
+    )
+
+
 @app.get("/portal/status-lookup", response_class=HTMLResponse)
 async def get_status_lookup(
     request: Request,
@@ -314,7 +517,7 @@ async def get_status_lookup(
     """
     Independent Application Verification Read Path (Level T2).
     Accessible via standard browser tool (OPEN_PAGE).
-    Directly queries persisted database state.
+    Directly queries persisted database state for VendorApplication or EmployeeProfileUpdate.
     """
     if not reference:
         return templates.TemplateResponse(
@@ -323,23 +526,40 @@ async def get_status_lookup(
             context={
                 "queried": False,
                 "reference": None,
-                "application": None
+                "application": None,
+                "profile_update": None
             }
         )
 
     session = get_mock_session()
     try:
-        app_record = session.query(VendorApplication).filter_by(reference_id=reference.strip()).first()
-        return templates.TemplateResponse(
-            request=request,
-            name="status_lookup.html",
-            context={
-                "queried": True,
-                "reference": reference,
-                "application": app_record
-            },
-            status_code=200 if app_record else 404
-        )
+        ref_clean = reference.strip()
+        if ref_clean.startswith("EPU-"):
+            prof_record = session.query(EmployeeProfileUpdate).filter_by(update_id=ref_clean).first()
+            return templates.TemplateResponse(
+                request=request,
+                name="status_lookup.html",
+                context={
+                    "queried": True,
+                    "reference": reference,
+                    "application": None,
+                    "profile_update": prof_record
+                },
+                status_code=200 if prof_record else 404
+            )
+        else:
+            app_record = session.query(VendorApplication).filter_by(reference_id=ref_clean).first()
+            return templates.TemplateResponse(
+                request=request,
+                name="status_lookup.html",
+                context={
+                    "queried": True,
+                    "reference": reference,
+                    "application": app_record,
+                    "profile_update": None
+                },
+                status_code=200 if app_record else 404
+            )
     finally:
         session.close()
 
@@ -347,7 +567,7 @@ async def get_status_lookup(
 @app.get("/api/v1/applications/{reference}", response_class=JSONResponse)
 async def get_application_json(reference: str):
     """
-    JSON API version of the Independent Verification Read Path (Level T2).
+    JSON API version of the Independent Verification Read Path (Level T2) for Vendor Applications.
     """
     session = get_mock_session()
     try:
@@ -367,6 +587,36 @@ async def get_application_json(reference: str):
                 "email": app_record.email,
                 "service_tier": app_record.service_tier,
                 "created_at": app_record.created_at.isoformat()
+            }
+        )
+    finally:
+        session.close()
+
+
+@app.get("/api/v1/employee-updates/{update_id}", response_class=JSONResponse)
+async def get_employee_update_json(update_id: str):
+    """
+    JSON API version of Independent Verification Read Path (Level T2) for Employee Profile Updates.
+    """
+    session = get_mock_session()
+    try:
+        rec = session.query(EmployeeProfileUpdate).filter_by(update_id=update_id.strip()).first()
+        if not rec:
+            return JSONResponse(
+                status_code=404,
+                content={"status": "NOT_FOUND", "message": f"Employee update {update_id} not found in persisted state."}
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": rec.status,
+                "update_id": rec.update_id,
+                "employee_id": rec.employee_id,
+                "department": rec.department,
+                "effective_date": rec.effective_date,
+                "manager_email": rec.manager_email,
+                "notes": rec.notes,
+                "created_at": rec.created_at.isoformat()
             }
         )
     finally:
