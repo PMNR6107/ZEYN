@@ -1198,6 +1198,7 @@ def execute_trial(
         return BenchmarkRunResult(
             run_id=f"watchdog-timeout-{task_id}",
             task_id=task_id,
+            workflow=trial.get("workflow", "REGISTRATION"),
             system_type=system,
             seed=seed,
             fault_mode=fault_mode,
@@ -1228,6 +1229,7 @@ def execute_trial(
         return BenchmarkRunResult(
             run_id=f"error-{task_id}",
             task_id=task_id,
+            workflow=trial.get("workflow", "REGISTRATION"),
             system_type=system,
             seed=seed,
             fault_mode=fault_mode,
@@ -1461,8 +1463,9 @@ if __name__ == "__main__":
             prov = (args.provider or os.getenv("ZEYN_MODEL_PROVIDER", "gemini")).lower()
             prefix = "glm53_m8" if ("nvidia" in prov or "glm" in prov) else "benchmark_live_gemini"
             output_file = f"benchmark/results/{prefix}_{seed_label}.json"
-        elif args.run_all or args.limit is not None:
-            output_file = f"benchmark/results/benchmark_{args.profile}_{args.catalog}_{timestamp_str}.json"
+        elif is_batch_mode:
+            seed_label = f"seed{target_seeds[0]}" if len(target_seeds) == 1 else f"seeds_{'_'.join(map(str, target_seeds))}"
+            output_file = f"benchmark/results/benchmark_{args.profile}_{args.catalog}_{seed_label}_{timestamp_str}.json"
         else:
             output_file = f"benchmark/results/single_{args.system or 'SYSTEM_B'}_{args.workflow}_{args.fault_mode}_{timestamp_str}.json"
     else:
