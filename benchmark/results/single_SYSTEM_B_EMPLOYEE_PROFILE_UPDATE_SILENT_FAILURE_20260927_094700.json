@@ -1,0 +1,124 @@
+{
+  "metadata": {
+    "total_configured": 1,
+    "total_executed": 1,
+    "output_json": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\single_SYSTEM_B_EMPLOYEE_PROFILE_UPDATE_SILENT_FAILURE_20260927_094700.json",
+    "output_jsonl": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\single_SYSTEM_B_EMPLOYEE_PROFILE_UPDATE_SILENT_FAILURE_20260927_094700.jsonl"
+  },
+  "summary": {
+    "total_runs": 1,
+    "true_completions": 0,
+    "false_completions": 0,
+    "not_verified_refusals": 1,
+    "false_completion_rate_pct": 0.0,
+    "true_completion_rate_pct": 0.0,
+    "verification_effect": {
+      "tcr_delta_pct": 0.0,
+      "fcr_reduction_pct": 0.0,
+      "a_fcr_pct": 0.0,
+      "b_fcr_pct": 0.0
+    },
+    "recovery_effect": {
+      "recovery_yield_lift_pct": 0.0,
+      "b_tcr_pct": 0.0,
+      "c_tcr_pct": 0.0
+    },
+    "system_comparison_a_vs_c": {
+      "tcr_lift_pct": 0.0,
+      "fcr_reduction_pct": 0.0
+    },
+    "system_summaries": {
+      "SYSTEM_B": {
+        "total": 1,
+        "true_completions": 0,
+        "false_completions": 0,
+        "refusals": 1,
+        "tcr_pct": 0.0,
+        "fcr_pct": 0.0,
+        "avg_steps": 9.0,
+        "avg_duration_ms": 11168.659300019499,
+        "total_recovery_attempts": 0,
+        "recovery_attempted_trials": 1,
+        "recovery_successful_trials": 0,
+        "recovery_success_rate_pct": 0.0,
+        "avg_profiling_breakdown": {
+          "total_duration_ms": 11168.659300019499,
+          "planning_model_ms": 2.191099862102419,
+          "browser_startup_ms": 10228.169799956959,
+          "navigation_ms": 113.16499998793006,
+          "action_ms": 217.47839997988194,
+          "observation_ms": 93.78639998612925,
+          "t2_verification_ms": 107.64709999784827,
+          "recovery_ms": 0.0,
+          "cleanup_ms": 88.78940000431612
+        },
+        "telemetry": {
+          "total_model_calls": 0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0,
+          "total_completion_tokens": 0,
+          "total_tokens": 0,
+          "avg_tokens_per_trial": 0.0
+        }
+      }
+    },
+    "token_telemetry": {
+      "total_model_calls": 0,
+      "avg_model_calls": 0.0,
+      "total_prompt_tokens": 0,
+      "total_completion_tokens": 0,
+      "total_tokens": 0,
+      "avg_tokens_per_trial": 0.0
+    },
+    "avg_steps": 9.0,
+    "avg_duration_ms": 11168.659300019499,
+    "total_recovery_attempts": 0,
+    "recovery_attempted_trials": 1,
+    "recovery_successful_trials": 0,
+    "recovery_success_rate_pct": 0.0,
+    "avg_profiling_breakdown": {
+      "total_duration_ms": 11168.659300019499,
+      "planning_model_ms": 2.191099862102419,
+      "browser_startup_ms": 10228.169799956959,
+      "navigation_ms": 113.16499998793006,
+      "action_ms": 217.47839997988194,
+      "observation_ms": 93.78639998612925,
+      "t2_verification_ms": 107.64709999784827,
+      "recovery_ms": 0.0,
+      "cleanup_ms": 88.78940000431612
+    }
+  },
+  "runs": [
+    {
+      "run_id": "380e7e13-ab74-445c-964b-5149857d107e",
+      "task_id": "task_001",
+      "workflow": "EMPLOYEE_PROFILE_UPDATE",
+      "system_type": "SYSTEM_B",
+      "seed": 42,
+      "fault_mode": "SILENT_FAILURE",
+      "is_transient": true,
+      "layout_variant": "semantic",
+      "claimed_completion": false,
+      "ground_truth_persisted": false,
+      "verdict": "NOT_VERIFIED_REFUSAL",
+      "reference_id": "EPU-2026-6E29MU",
+      "steps_executed": 9,
+      "duration_ms": 11168.659300019499,
+      "summary": "Task failed independent T2 verification: Independent T2 lookup performed, but application state did not satisfy contract success conditions.",
+      "evidence_record_id": null,
+      "recovery_attempts": 0,
+      "is_verified": false,
+      "profiling": {
+        "total_duration_ms": 11168.659300019499,
+        "planning_model_ms": 2.191099862102419,
+        "browser_startup_ms": 10228.169799956959,
+        "navigation_ms": 113.16499998793006,
+        "action_ms": 217.47839997988194,
+        "observation_ms": 93.78639998612925,
+        "t2_verification_ms": 107.64709999784827,
+        "recovery_ms": 0.0,
+        "cleanup_ms": 88.78940000431612
+      }
+    }
+  ]
+}

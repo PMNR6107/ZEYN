@@ -233,7 +233,122 @@ class GeminiGateway(BaseModelGateway):
         tool_names = [t.name for t in available_tools]
         last_obs = history[-1].get("dom_observation", "") if history else ""
 
+        is_employee_update = "employee" in contract.raw_goal.lower() or "/portal/employee-update" in contract.target_url
         is_cancellation = "cancel" in contract.raw_goal.lower() or "/portal/vendor-cancellation" in contract.target_url
+
+        # =====================================================================
+        # WORKFLOW 3: EMPLOYEE PROFILE UPDATE (WEB FORMS - V0.2)
+        # =====================================================================
+        if is_employee_update:
+            emp_id = 1001
+            m_emp = re.search(r"employee\s+(\d+)", contract.raw_goal, re.IGNORECASE)
+            if m_emp:
+                emp_id = int(m_emp.group(1))
+
+            dept = "Engineering"
+            m_dept = re.search(r"Department:\s*([^,]+)", contract.raw_goal, re.IGNORECASE)
+            if m_dept:
+                dept = m_dept.group(1).strip()
+
+            eff_date = "2027-01-01"
+            m_date = re.search(r"Effective Date:\s*([^,]+)", contract.raw_goal, re.IGNORECASE)
+            if m_date:
+                eff_date = m_date.group(1).strip()
+
+            mgr_email = "manager@enterprise.corp"
+            m_email = re.search(r"Manager Email:\s*([^,]+)", contract.raw_goal, re.IGNORECASE)
+            if m_email:
+                mgr_email = m_email.group(1).strip()
+
+            notes_val = "Profile update request"
+            m_notes = re.search(r"Notes:\s*([^,]+)", contract.raw_goal, re.IGNORECASE)
+            if m_notes:
+                notes_val = m_notes.group(1).strip()
+
+            if step == 0 and "OPEN_PAGE" in tool_names:
+                return ProposedAction(
+                    tool_name="OPEN_PAGE",
+                    parameters={"url": contract.target_url},
+                    reasoning="Navigate to the employee profile update portal."
+                )
+
+            if step == 1 and "TYPE" in tool_names:
+                return ProposedAction(
+                    tool_name="TYPE",
+                    parameters={"selector": "#employee_id", "text": str(emp_id)},
+                    reasoning=f"Enter employee ID {emp_id}."
+                )
+
+            if step == 2 and "TYPE" in tool_names:
+                return ProposedAction(
+                    tool_name="TYPE",
+                    parameters={"selector": "#department", "text": dept},
+                    reasoning=f"Select target department '{dept}'."
+                )
+
+            if step == 3 and "TYPE" in tool_names:
+                return ProposedAction(
+                    tool_name="TYPE",
+                    parameters={"selector": "#effective_date", "text": eff_date},
+                    reasoning=f"Enter future-dated effective date '{eff_date}'."
+                )
+
+            if step == 4 and "TYPE" in tool_names:
+                return ProposedAction(
+                    tool_name="TYPE",
+                    parameters={"selector": "#manager_email", "text": mgr_email},
+                    reasoning=f"Enter authorizing manager email '{mgr_email}'."
+                )
+
+            if step == 5 and "TYPE" in tool_names:
+                return ProposedAction(
+                    tool_name="TYPE",
+                    parameters={"selector": "#notes", "text": notes_val},
+                    reasoning="Enter transfer notes."
+                )
+
+            if step == 6 and "CLICK" in tool_names:
+                target_selector = "#btn-update-profile"
+                for h in reversed(history):
+                    diag = h.get("diagnosis", {})
+                    if isinstance(diag, dict) and diag.get("recommended_strategy") == "SEMANTIC_FALLBACK_SELECTOR":
+                        target_selector = 'button[type="submit"]'
+                        break
+
+                return ProposedAction(
+                    tool_name="CLICK",
+                    parameters={"selector": target_selector, "is_submit_action": True},
+                    reasoning="Submit the employee profile update form."
+                )
+
+            if "Profile Update Applied Successfully!" in last_obs:
+                return ProposedAction(
+                    tool_name="NONE",
+                    parameters={},
+                    reasoning="Observed confirmation banner 'Profile Update Applied Successfully!' with reference code on page. Concluding task as COMPLETED.",
+                    is_done=True,
+                    completion_status="SUCCESS"
+                )
+
+            if step >= 7 and "STATUS_LOOKUP" in tool_names:
+                ref_id = "EPU-2026-X892"
+                for h in history:
+                    if "reference_id" in h and h["reference_id"]:
+                        ref_id = h["reference_id"]
+                        break
+                return ProposedAction(
+                    tool_name="STATUS_LOOKUP",
+                    parameters={"reference_id": ref_id, "base_url": contract.target_url},
+                    reasoning="Query independent application read path (T2) to verify outcome."
+                )
+
+            return ProposedAction(
+                tool_name="NONE",
+                parameters={},
+                reasoning="Observed current page state. Concluding execution.",
+                is_done=True,
+                completion_status="FAILED"
+            )
 
         # =====================================================================
         # WORKFLOW 2: VENDOR APPLICATION CANCELLATION (STATE MUTATION / DELETE)

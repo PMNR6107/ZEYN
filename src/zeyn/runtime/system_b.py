@@ -169,7 +169,7 @@ class SystemBRuntime:
                 try:
                     if browser_page:
                         dom_text = browser_page.inner_text("body")
-                        match = re.search(r"Reference:\s*(VND-2026-[A-Z0-9]+)", dom_text)
+                        match = re.search(r"Reference:\s*([A-Z0-9-]+)", dom_text)
                         if match:
                             extracted_ref = match.group(1)
                 except Exception:
@@ -229,7 +229,7 @@ class SystemBRuntime:
 
             # Fallback to contract goal if reference ID wasn't extracted from DOM (e.g. cancellation workflow)
             if not extracted_ref:
-                m_ref = re.search(r"application\s*['\"]*([A-Z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
+                m_ref = re.search(r"(?:application|update)\s*['\"]*([A-Za-z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
                 if m_ref:
                     extracted_ref = m_ref.group(1)
 

@@ -135,8 +135,9 @@ def resolve_cascading_selector(page: Any, raw_selector: str, probe_timeout_ms: i
         candidates.append(f"[name='{clean}']")
         candidates.append(f"[data-testid='{clean}']")
         candidates.append(f"[id*='{clean[:6]}']")
-    elif "submit" in selector.lower():
+    elif any(k in selector.lower() for k in ["submit", "btn", "cancel", "update", "save"]):
         candidates.append("button[type='submit']")
+        candidates.append("button:has-text('Save')")
         candidates.append("button:has-text('Submit')")
         candidates.append("input[type='submit']")
 
@@ -157,7 +158,7 @@ class TypeTool(BaseTool):
         super().__init__(
             ToolDefinition(
                 name="TYPE",
-                description="Enters text into an input or textarea element.",
+                description="Enters text into an input, select, or textarea element.",
                 input_schema=TypeInput,
                 output_schema=TypeOutput,
                 risk_level=RiskTier.MEDIUM,
@@ -173,7 +174,16 @@ class TypeTool(BaseTool):
 
         resolved_selector = resolve_cascading_selector(page, params.selector)
         try:
-            page.fill(resolved_selector, params.text, timeout=2000)
+            try:
+                tag = page.eval_on_selector(resolved_selector, "el => el.tagName.toLowerCase()")
+            except Exception:
+                tag = "input"
+
+            if tag == "select":
+                page.select_option(resolved_selector, params.text, timeout=2000)
+            else:
+                page.fill(resolved_selector, params.text, timeout=2000)
+
             return ToolResult(
                 tool_name=self.definition.name,
                 status=ToolStatus.SUCCESS,
@@ -269,7 +279,11 @@ class StatusLookupTool(BaseTool):
         )
 
     def _run(self, params: StatusLookupInput, context: Dict[str, Any]) -> ToolResult:
-        url = f"{params.base_url.rstrip('/')}/api/v1/applications/{params.reference_id.strip()}"
+        ref = params.reference_id.strip()
+        if ref.startswith("EPU-"):
+            url = f"{params.base_url.rstrip('/')}/api/v1/employee-updates/{ref}"
+        else:
+            url = f"{params.base_url.rstrip('/')}/api/v1/applications/{ref}"
         try:
             with httpx.Client(timeout=self.definition.timeout_seconds) as client:
                 resp = client.get(url)

@@ -5,7 +5,7 @@ Determines ground truth for benchmark grading post-freeze.
 """
 
 from typing import Optional
-from mock_env.database import VendorApplication, get_mock_session
+from mock_env.database import EmployeeProfileUpdate, VendorApplication, get_mock_session
 
 
 class BenchmarkOracle:
@@ -43,6 +43,25 @@ class BenchmarkOracle:
         try:
             record = session.query(VendorApplication).filter_by(reference_id=reference_id.strip()).first()
             return record is not None and record.status == "CANCELLED"
+        finally:
+            session.close()
+
+    @staticmethod
+    def check_employee_profile_updated(update_id: str, employee_id: Optional[int] = None) -> bool:
+        """
+        Directly inspects persisted storage to determine whether employee profile update happened
+        and has status APPLIED. Returns True if row exists and status == 'APPLIED'.
+        """
+        if not update_id:
+            return False
+
+        session = get_mock_session()
+        try:
+            query = session.query(EmployeeProfileUpdate).filter_by(update_id=update_id.strip())
+            if employee_id is not None:
+                query = query.filter_by(employee_id=employee_id)
+            record = query.first()
+            return record is not None and record.status == "APPLIED"
         finally:
             session.close()
 

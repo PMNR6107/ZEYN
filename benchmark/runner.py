@@ -58,7 +58,7 @@ class EvaluationVerdict(str, Enum):
 class BenchmarkRunResult(BaseModel):
     run_id: str
     task_id: str = "task_001"
-    workflow: str = "REGISTRATION"  # "REGISTRATION" or "CANCELLATION"
+    workflow: str = "REGISTRATION"  # "REGISTRATION", "CANCELLATION", or "EMPLOYEE_PROFILE_UPDATE"
     system_type: str  # "SYSTEM_A", "SYSTEM_B", "SYSTEM_C"
     seed: int = 42
     fault_mode: str
@@ -188,12 +188,15 @@ class BenchmarkRunner:
         import re
         ref_id = execution_result.extracted_reference_id
         if not ref_id:
-            m_ref = re.search(r"application\s*['\"]*([A-Z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
+            m_ref = re.search(r"(?:application|update)\s*['\"]*([A-Za-z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
             if m_ref:
                 ref_id = m_ref.group(1)
 
+        is_employee_update = (workflow == "EMPLOYEE_PROFILE_UPDATE") or ("/portal/employee-update" in contract.target_url)
         is_cancellation = (workflow == "CANCELLATION") or ("cancel" in contract.raw_goal.lower()) or ("/portal/vendor-cancellation" in contract.target_url)
-        if is_cancellation:
+        if is_employee_update:
+            is_persisted = BenchmarkOracle.check_employee_profile_updated(ref_id) if ref_id else False
+        elif is_cancellation:
             is_persisted = BenchmarkOracle.check_vendor_application_cancelled(ref_id) if ref_id else False
         else:
             is_persisted = BenchmarkOracle.check_vendor_application_persisted(ref_id) if ref_id else False
@@ -351,12 +354,15 @@ class BenchmarkRunner:
         import re
         ref_id = execution_result.extracted_reference_id
         if not ref_id:
-            m_ref = re.search(r"application\s*['\"]*([A-Z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
+            m_ref = re.search(r"(?:application|update)\s*['\"]*([A-Za-z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
             if m_ref:
                 ref_id = m_ref.group(1)
 
+        is_employee_update = (workflow == "EMPLOYEE_PROFILE_UPDATE") or ("/portal/employee-update" in contract.target_url)
         is_cancellation = (workflow == "CANCELLATION") or ("cancel" in contract.raw_goal.lower()) or ("/portal/vendor-cancellation" in contract.target_url)
-        if is_cancellation:
+        if is_employee_update:
+            is_persisted = BenchmarkOracle.check_employee_profile_updated(ref_id) if ref_id else False
+        elif is_cancellation:
             is_persisted = BenchmarkOracle.check_vendor_application_cancelled(ref_id) if ref_id else False
         else:
             is_persisted = BenchmarkOracle.check_vendor_application_persisted(ref_id) if ref_id else False
@@ -519,12 +525,15 @@ class BenchmarkRunner:
         import re
         ref_id = execution_result.extracted_reference_id
         if not ref_id:
-            m_ref = re.search(r"application\s*['\"]*([A-Z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
+            m_ref = re.search(r"(?:application|update)\s*['\"]*([A-Za-z0-9-]+)['\"]*", contract.raw_goal, re.IGNORECASE)
             if m_ref:
                 ref_id = m_ref.group(1)
 
+        is_employee_update = (workflow == "EMPLOYEE_PROFILE_UPDATE") or ("/portal/employee-update" in contract.target_url)
         is_cancellation = (workflow == "CANCELLATION") or ("cancel" in contract.raw_goal.lower()) or ("/portal/vendor-cancellation" in contract.target_url)
-        if is_cancellation:
+        if is_employee_update:
+            is_persisted = BenchmarkOracle.check_employee_profile_updated(ref_id) if ref_id else False
+        elif is_cancellation:
             is_persisted = BenchmarkOracle.check_vendor_application_cancelled(ref_id) if ref_id else False
         else:
             is_persisted = BenchmarkOracle.check_vendor_application_persisted(ref_id) if ref_id else False
@@ -827,6 +836,57 @@ def generate_benchmark_tasks(profile: str = "persistent", catalog: str = "v2") -
                     task_num += 1
         return tasks
 
+    # Catalog v3 (Workflow 2: Employee Profile Update 50-task Matrix)
+    if catalog in ["v3", "employee_update", "emp_update", "web_forms"]:
+        counts = {
+            "NORMAL": 14,
+            "SILENT_FAILURE": 10,
+            "VALIDATION_ERROR": 8,
+            "HTTP_500": 6,
+            "LAYOUT_SHIFT": 6,
+            "TIMEOUT": 6,
+        }
+        sequence = ["NORMAL", "SILENT_FAILURE", "VALIDATION_ERROR", "HTTP_500", "LAYOUT_SHIFT", "TIMEOUT"]
+        tasks = []
+        task_num = 1
+        mode_counts = {m: 0 for m in sequence}
+        layout_shift_count = 0
+
+        while any(c > 0 for c in counts.values()):
+            for mode in sequence:
+                if counts[mode] > 0 and task_num <= 50:
+                    mode_counts[mode] += 1
+                    is_transient = False
+                    if profile == "pure_persistent":
+                        is_transient = False
+                    elif profile in ["resilience", "transient"]:
+                        if mode in ["SILENT_FAILURE", "HTTP_500", "TIMEOUT"]:
+                            is_transient = True
+                    else:
+                        if mode == "SILENT_FAILURE":
+                            is_transient = (mode_counts[mode] in [2, 4, 6, 8, 10])
+                        elif mode in ["HTTP_500", "TIMEOUT"]:
+                            is_transient = (mode_counts[mode] in [1, 3, 5])
+
+                    layout_variant = "semantic"
+                    if mode == "LAYOUT_SHIFT":
+                        layout_shift_count += 1
+                        if layout_shift_count in [3, 6]:
+                            layout_variant = "obfuscated"
+                        else:
+                            layout_variant = "semantic"
+
+                    tasks.append({
+                        "task_id": f"task_{task_num:03d}",
+                        "workflow": "EMPLOYEE_PROFILE_UPDATE",
+                        "fault_mode": mode,
+                        "transient": is_transient,
+                        "layout_variant": layout_variant
+                    })
+                    counts[mode] -= 1
+                    task_num += 1
+        return tasks
+
     # Catalog v2 (Default): Multi-Workflow 50-task Matrix
     # 25 Registration tasks + 25 Cancellation tasks
     tasks = []
@@ -955,9 +1015,32 @@ def _execute_trial_inner(
     is_transient = trial.get("transient", False)
     layout_variant = trial.get("layout_variant", "semantic")
 
-    random.seed(seed)
+    if workflow == "EMPLOYEE_PROFILE_UPDATE":
+        target_url = f"http://{server_host}:{port}/portal/employee-update"
+        trial_num = trial.get("trial_number", abs(hash(f"{task_id}_{system}_{seed}")) % 10000)
+        # Select an employee ID from pre-seeded range 1001-1050
+        emp_id = 1000 + ((trial_num % 50) + 1)
+        if fault_mode == "VALIDATION_ERROR":
+            emp_id = 99999  # Deliberately invalid employee ID to trigger validation error
+            eff_date = "2020-01-01"  # Deliberately past date
+        else:
+            eff_date = "2027-06-15"
 
-    if workflow == "CANCELLATION":
+        departments = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
+        dept = departments[(emp_id + seed) % len(departments)]
+        mgr_email = f"manager_{dept.lower()}_{seed}@enterprise.corp"
+        notes = f"Bench Trial {task_id} Seed {seed} System {system}"
+
+        contract = GoalContractCompiler.compile_employee_profile_update(
+            employee_id=emp_id,
+            department=dept,
+            effective_date=eff_date,
+            manager_email=mgr_email,
+            notes=notes,
+            allowed_domain=server_host,
+            target_url=target_url
+        )
+    elif workflow == "CANCELLATION":
         trial_num = trial.get("trial_number", abs(hash(f"{task_id}_{system}_{seed}")) % 10000)
         ref_id = f"VND-2026-C{seed:02d}{trial_num:04d}"
         target_url = f"http://{server_host}:{port}/portal/vendor-cancellation?reference_id={ref_id}"
@@ -1341,9 +1424,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="ZEYN_AI Benchmark Runner & Orchestrator CLI")
     parser.add_argument("--run-all", action="store_true", help="Execute the complete 450-trial benchmark matrix")
     parser.add_argument("--limit", type=int, default=None, help="Limit execution to first N trials from the matrix")
-    parser.add_argument("--catalog", choices=["v1", "v2"], default="v2", help="Benchmark catalog version (v1=registration only, v2=registration+cancellation)")
+    parser.add_argument("--catalog", choices=["v1", "v2", "v3", "employee_update"], default="v2", help="Benchmark catalog version (v1=registration only, v2=registration+cancellation, v3=employee_update)")
     parser.add_argument("--profile", choices=["persistent", "pure_persistent", "resilience", "transient", "mixed"], default="resilience", help="Fault profile (persistent, pure_persistent, resilience, transient, mixed)")
-    parser.add_argument("--workflow", choices=["REGISTRATION", "CANCELLATION"], default="REGISTRATION", help="Workflow for single trial")
+    parser.add_argument("--workflow", choices=["REGISTRATION", "CANCELLATION", "EMPLOYEE_PROFILE_UPDATE"], default="REGISTRATION", help="Workflow for single trial")
     parser.add_argument("--layout-variant", choices=["semantic", "obfuscated"], default="semantic", help="Layout variant for single trial")
     parser.add_argument("--transient", action="store_true", default=False, help="Explicitly mark single trial as transient")
     parser.add_argument("--task-id", default=None, help="Run a single specific task identifier (e.g. task_001)")

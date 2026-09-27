@@ -151,7 +151,7 @@ class SystemARuntime:
                     if browser_page:
                         dom_text = browser_page.inner_text("body")
                         # Attempt to extract reference ID from DOM if rendered
-                        match = re.search(r"Reference:\s*(VND-2026-[A-Z0-9]+)", dom_text)
+                        match = re.search(r"Reference:\s*([A-Z0-9-]+)", dom_text)
                         if match:
                             extracted_ref = match.group(1)
                 except Exception:

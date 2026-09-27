@@ -1,0 +1,94 @@
+{
+  "metadata": {
+    "total_configured": 1,
+    "total_executed": 1,
+    "output_json": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\single_SYSTEM_C_EMPLOYEE_PROFILE_UPDATE_LAYOUT_SHIFT_20260927_094720.json",
+    "output_jsonl": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\single_SYSTEM_C_EMPLOYEE_PROFILE_UPDATE_LAYOUT_SHIFT_20260927_094720.jsonl"
+  },
+  "summary": {
+    "total_runs": 1,
+    "true_completions": 1,
+    "false_completions": 0,
+    "not_verified_refusals": 0,
+    "false_completion_rate_pct": 0.0,
+    "true_completion_rate_pct": 100.0,
+    "verification_effect": {
+      "tcr_delta_pct": 0.0,
+      "fcr_reduction_pct": 0.0,
+      "a_fcr_pct": 0.0,
+      "b_fcr_pct": 0.0
+    },
+    "recovery_effect": {
+      "recovery_yield_lift_pct": 100.0,
+      "b_tcr_pct": 0.0,
+      "c_tcr_pct": 100.0
+    },
+    "system_comparison_a_vs_c": {
+      "tcr_lift_pct": 100.0,
+      "fcr_reduction_pct": 0.0
+    },
+    "system_summaries": {
+      "SYSTEM_C": {
+        "total": 1,
+        "true_completions": 1,
+        "false_completions": 0,
+        "refusals": 0,
+        "tcr_pct": 100.0,
+        "fcr_pct": 0.0,
+        "avg_steps": 17.0,
+        "avg_duration_ms": 13641.774600022472,
+        "total_recovery_attempts": 1,
+        "recovery_attempted_trials": 1,
+        "recovery_successful_trials": 1,
+        "recovery_success_rate_pct": 100.0,
+        "avg_profiling_breakdown": {},
+        "telemetry": {
+          "total_model_calls": 0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0,
+          "total_completion_tokens": 0,
+          "total_tokens": 0,
+          "avg_tokens_per_trial": 0.0
+        }
+      }
+    },
+    "token_telemetry": {
+      "total_model_calls": 0,
+      "avg_model_calls": 0.0,
+      "total_prompt_tokens": 0,
+      "total_completion_tokens": 0,
+      "total_tokens": 0,
+      "avg_tokens_per_trial": 0.0
+    },
+    "avg_steps": 17.0,
+    "avg_duration_ms": 13641.774600022472,
+    "total_recovery_attempts": 1,
+    "recovery_attempted_trials": 1,
+    "recovery_successful_trials": 1,
+    "recovery_success_rate_pct": 100.0,
+    "avg_profiling_breakdown": {}
+  },
+  "runs": [
+    {
+      "run_id": "7de8e738-1781-472e-86a7-c1a95d48271e",
+      "task_id": "task_001",
+      "workflow": "EMPLOYEE_PROFILE_UPDATE",
+      "system_type": "SYSTEM_C",
+      "seed": 42,
+      "fault_mode": "LAYOUT_SHIFT",
+      "is_transient": false,
+      "layout_variant": "semantic",
+      "claimed_completion": true,
+      "ground_truth_persisted": true,
+      "verdict": "TRUE_COMPLETION",
+      "reference_id": "EPU-2026-BEA4XG",
+      "steps_executed": 17,
+      "duration_ms": 13641.774600022472,
+      "summary": "Task verified via independent T2 after 1 recovery attempts.",
+      "evidence_record_id": "fac2f956-0aef-4d26-9ca3-c94ecd95d811",
+      "recovery_attempts": 1,
+      "is_verified": true,
+      "profiling": null
+    }
+  ]
+}
