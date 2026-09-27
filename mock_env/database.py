@@ -33,6 +33,55 @@ class VendorApplication(MockBase):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class Employee(MockBase):
+    __tablename__ = "employees"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    employee_id = Column(Integer, unique=True, index=True, nullable=False)
+    full_name = Column(String(255), nullable=False)
+    department = Column(String(64), nullable=False)
+    email = Column(String(255), nullable=False)
+
+
+class EmployeeProfileUpdate(MockBase):
+    __tablename__ = "employee_profile_updates"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    update_id = Column(String(32), unique=True, index=True, nullable=False)
+    employee_id = Column(Integer, index=True, nullable=False)
+    department = Column(String(64), nullable=False)
+    effective_date = Column(String(32), nullable=False)
+    manager_email = Column(String(255), nullable=False)
+    notes = Column(String(1000), nullable=True)
+    status = Column(String(64), default="APPLIED", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+ALLOWED_DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
+
+
+def seed_employees_if_empty(session: Session) -> int:
+    """Pre-seeds standard employee lookup directory (IDs 1001-1050) for benchmark validation."""
+    count = session.query(Employee).count()
+    if count >= 50:
+        return 0
+    dept_cycle = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
+    seeded = 0
+    for i in range(1, 51):
+        emp_id = 1000 + i
+        if not session.query(Employee).filter_by(employee_id=emp_id).first():
+            emp = Employee(
+                employee_id=emp_id,
+                full_name=f"Employee {emp_id}",
+                department=dept_cycle[i % len(dept_cycle)],
+                email=f"emp_{emp_id}@enterprise.corp"
+            )
+            session.add(emp)
+            seeded += 1
+    session.commit()
+    return seeded
+
+
 def get_mock_engine(db_url: str = None):
     url = db_url or DEFAULT_MOCK_DB_URL
     try:
@@ -55,6 +104,14 @@ def init_mock_db(db_url: str = None) -> sessionmaker[Session]:
     _mock_engine = get_mock_engine(db_url)
     MockBase.metadata.create_all(_mock_engine)
     _MockSessionFactory = sessionmaker(bind=_mock_engine, expire_on_commit=False)
+    
+    # Ensure standard lookup records exist
+    session = _MockSessionFactory()
+    try:
+        seed_employees_if_empty(session)
+    finally:
+        session.close()
+        
     return _MockSessionFactory
 
 
@@ -67,16 +124,21 @@ def get_mock_session(db_url: str = None) -> Session:
 
 def reset_mock_db(db_url: str = None) -> int:
     """
-    Purges all rows from vendor_applications to ensure total database isolation
-    between benchmark trial batches. Returns number of rows deleted.
+    Purges all rows from vendor_applications and employee_profile_updates to ensure total
+    database isolation between benchmark trial batches.
+    Maintains directory lookup data (employees) and re-seeds if empty.
+    Returns total number of mutation rows deleted.
     """
     session = get_mock_session(db_url)
     try:
-        deleted = session.query(VendorApplication).delete()
+        deleted_v = session.query(VendorApplication).delete()
+        deleted_e = session.query(EmployeeProfileUpdate).delete()
+        seed_employees_if_empty(session)
         session.commit()
-        return deleted
+        return deleted_v + deleted_e
     except Exception as e:
         session.rollback()
         raise e
     finally:
         session.close()
+
