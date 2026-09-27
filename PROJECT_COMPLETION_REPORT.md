@@ -81,7 +81,7 @@ Three comparative agent systems were evaluated under identical task conditions:
 ---
 
 ### Statistical Hypothesis Testing:
-To verify whether the reduction in False Completion Rate is statistically significant, a **McNemar's test with continuity correction** was calculated from paired task trials on Live Gemini Seed 42 ($N=50$ pairs):
+To verify whether the reduction in False Completion Rate is statistically significant, a **McNemar's test with continuity correction** was calculated from paired task trials on Live Gemini Seed 42 ($N=50$ pairs, source: [`benchmark/results/benchmark_live_gemini_seed42.jsonl`](file:///c:/Users/manju/OneDrive/Desktop/PERSONAL/ZEYN_AI/benchmark/results/benchmark_live_gemini_seed42.jsonl)):
 * $n_{11}$ (Both False Complete): **0**
 * $n_{10}$ (System A False Complete, System B Honest Refusal): **33**
 * $n_{01}$ (System A Honest Refusal, System B False Complete): **0**
@@ -100,6 +100,7 @@ To ensure complete credibility, the author independently verified the codebase, 
 1. **Recomputed Stats from Raw Files:**
    * Parsed `benchmark_resilience_v2_20260921_055823.jsonl` directly via Python. Confirmed line count is exactly **450 lines** (339,465 bytes).
    * One-line recomputation confirmed: `System A: N=150, True=54 (36.00%), False=96 (64.00%)`.
+   * Parsed `benchmark/results/benchmark_live_gemini_seed42.jsonl` (150 lines, 113,102 bytes). Paired task analysis confirmed McNemar contingency cells ($n_{11}=0, n_{10}=33, n_{01}=0, n_{00}=17$) yielding $\chi^2 = 31.0303$ ($p = 2.54 \times 10^{-8}$) and per-system rates: System A (34% TCR, 66% FCR), System B (36% TCR, 0% FCR), System C (90% TCR, 0% FCR).
 2. **Database Verification:**
    * Connected directly to PostgreSQL via `psycopg` on `localhost:5432` (`zeyn_ai`).
    * Queried table row counts: `zeyn_tasks` (506 rows), `zeyn_task_events` (3,205 rows), with active write timestamps (`2026-09-27 14:17:14`).
