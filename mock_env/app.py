@@ -366,6 +366,7 @@ async def post_employee_update(
     effective_date: str = Form(...),
     manager_email: str = Form(...),
     notes: Optional[str] = Form(default=None),
+    x_task_id: Optional[str] = Header(default=None),
     fault_mode: Optional[str] = Form(default=None),
     x_fault_mode: Optional[str] = Header(default=None),
     transient: Optional[str] = Form(default=None),
@@ -390,11 +391,12 @@ async def post_employee_update(
         mode = FaultMode.NORMAL
     effective_layout = x_layout_variant or request.cookies.get("zeyn_layout") or layout_variant or "semantic"
 
-    # Transient handling
+    # Transient handling (strictly scoped per task to prevent batch leakage)
     if is_transient:
         if not hasattr(app.state, "transient_history"):
             app.state.transient_history = {}
-        key = f"emp_update_{employee_id}_{mode.value}"
+        task_scope = x_task_id or (notes.strip().lower() if notes else None) or str(employee_id)
+        key = f"emp_update_{task_scope}_{mode.value}"
         attempts = app.state.transient_history.get(key, 0)
         app.state.transient_history[key] = attempts + 1
         if attempts >= 1:

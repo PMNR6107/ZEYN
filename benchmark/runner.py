@@ -124,7 +124,8 @@ class BenchmarkRunner:
         fault_headers = {
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
-            "X-Layout-Variant": layout_variant or "semantic"
+            "X-Layout-Variant": layout_variant or "semantic",
+            "X-Task-Id": f"{task_id}_{seed}"
         }
 
         if page is not None:
@@ -290,7 +291,8 @@ class BenchmarkRunner:
         fault_headers = {
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
-            "X-Layout-Variant": layout_variant or "semantic"
+            "X-Layout-Variant": layout_variant or "semantic",
+            "X-Task-Id": f"{task_id}_{seed}"
         }
 
         if page is not None:
@@ -461,7 +463,8 @@ class BenchmarkRunner:
         fault_headers = {
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
-            "X-Layout-Variant": layout_variant or "semantic"
+            "X-Layout-Variant": layout_variant or "semantic",
+            "X-Task-Id": f"{task_id}_{seed}"
         }
 
         if page is not None:
