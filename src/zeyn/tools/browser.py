@@ -116,6 +116,42 @@ class TypeOutput(BaseModel):
     typed: bool
 
 
+def resolve_cascading_selector(page: Any, raw_selector: str, probe_timeout_ms: int = 100) -> str:
+    """
+    Cascading Selector Resolution:
+    1. Primary exact selector
+    2. Semantic Attribute fallback (name, id, testid)
+    3. Role / Type fallback
+    Each probe capped at <= 100ms to eliminate multi-second socket stalls.
+    """
+    selector = raw_selector.strip()
+    if selector.startswith("document.querySelector(") and selector.endswith(")"):
+        selector = selector[len("document.querySelector("):-1].strip("'\"")
+
+    candidates = [selector]
+    # Derive semantic fallbacks
+    clean = selector.lstrip("#.").replace("-", "_")
+    if selector.startswith("#"):
+        candidates.append(f"[name='{clean}']")
+        candidates.append(f"[data-testid='{clean}']")
+        candidates.append(f"[id*='{clean[:6]}']")
+    elif "submit" in selector.lower():
+        candidates.append("button[type='submit']")
+        candidates.append("button:has-text('Submit')")
+        candidates.append("input[type='submit']")
+
+    for cand in candidates:
+        try:
+            if hasattr(page, "locator"):
+                loc = page.locator(cand)
+                if loc.count() > 0:
+                    return cand
+        except Exception:
+            continue
+
+    return selector
+
+
 class TypeTool(BaseTool):
     def __init__(self):
         super().__init__(
@@ -135,16 +171,20 @@ class TypeTool(BaseTool):
         if not page:
             return ToolResult(tool_name=self.definition.name, status=ToolStatus.FAILED, error="No active browser page in context.")
 
-        selector = params.selector.strip()
-        if selector.startswith("document.querySelector(") and selector.endswith(")"):
-            selector = selector[len("document.querySelector("):-1].strip("'\"")
-
-        page.fill(selector, params.text)
-        return ToolResult(
-            tool_name=self.definition.name,
-            status=ToolStatus.SUCCESS,
-            output={"selector": selector, "typed": True}
-        )
+        resolved_selector = resolve_cascading_selector(page, params.selector)
+        try:
+            page.fill(resolved_selector, params.text, timeout=2000)
+            return ToolResult(
+                tool_name=self.definition.name,
+                status=ToolStatus.SUCCESS,
+                output={"selector": resolved_selector, "typed": True}
+            )
+        except Exception as e:
+            return ToolResult(
+                tool_name=self.definition.name,
+                status=ToolStatus.FAILED,
+                error=f"TypeTool failed on selector '{resolved_selector}': {str(e)}"
+            )
 
 
 # --- 4. CLICK TOOL ---
@@ -178,16 +218,20 @@ class ClickTool(BaseTool):
         if not page:
             return ToolResult(tool_name=self.definition.name, status=ToolStatus.FAILED, error="No active browser page in context.")
 
-        selector = params.selector.strip()
-        if selector.startswith("document.querySelector(") and selector.endswith(")"):
-            selector = selector[len("document.querySelector("):-1].strip("'\"")
-
-        page.click(selector)
-        return ToolResult(
-            tool_name=self.definition.name,
-            status=ToolStatus.SUCCESS,
-            output={"selector": selector, "clicked": True}
-        )
+        resolved_selector = resolve_cascading_selector(page, params.selector)
+        try:
+            page.click(resolved_selector, timeout=2000)
+            return ToolResult(
+                tool_name=self.definition.name,
+                status=ToolStatus.SUCCESS,
+                output={"selector": resolved_selector, "clicked": True}
+            )
+        except Exception as e:
+            return ToolResult(
+                tool_name=self.definition.name,
+                status=ToolStatus.FAILED,
+                error=f"ClickTool failed on selector '{resolved_selector}': {str(e)}"
+            )
 
 
 # --- 5. STATUS_LOOKUP TOOL (T2 INDEPENDENT READ PATH) ---

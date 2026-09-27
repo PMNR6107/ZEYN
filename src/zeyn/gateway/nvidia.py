@@ -46,19 +46,23 @@ class NvidiaGateway(BaseModelGateway):
         raw_key = api_key or os.getenv("NVIDIA_API_KEY", "")
         self.api_key = raw_key.strip("'\"") if raw_key else None
         self.base_url = base_url.rstrip("/")
-        self.model_name = model_name or os.getenv("ZEYN_MODEL_NAME", "z-ai/glm-5.3")
+        self.model_name = model_name or os.getenv("NVIDIA_MODEL_NAME") or "z-ai/glm-5.3"
         self.reasoning_effort = reasoning_effort or os.getenv("ZEYN_REASONING_EFFORT", "high")
         if self.reasoning_effort not in ["low", "high", "max"]:
             self.reasoning_effort = "high"
-        self.timeout = timeout
+        self.timeout = float(os.getenv("ZEYN_TIMEOUT_SECONDS", "20.0"))
         self.mock_mode = mock_mode or (not self.api_key)
 
         self._client: Optional[OpenAI] = None
         if self.api_key:
+            http_client = httpx.Client(
+                timeout=httpx.Timeout(connect=5.0, read=self.timeout, write=5.0, pool=5.0)
+            )
             self._client = OpenAI(
                 base_url=self.base_url,
                 api_key=self.api_key,
-                timeout=self.timeout
+                http_client=http_client,
+                max_retries=0
             )
 
         # Telemetry metrics accumulator for observability
@@ -200,7 +204,7 @@ class NvidiaGateway(BaseModelGateway):
         if extra_body:
             payload_kwargs["extra_body"] = extra_body
 
-        max_attempts = 3
+        max_attempts = 1
         last_exception = None
 
         for attempt in range(max_attempts):
@@ -246,12 +250,14 @@ class NvidiaGateway(BaseModelGateway):
             except Exception as e:
                 last_exception = e
                 self.telemetry["last_error"] = str(e)
-                # Bounded backoff on retryable network or server errors
                 if attempt < max_attempts - 1:
                     time.sleep(1.0 * (attempt + 1))
                     continue
 
-        # In offline/degraded environments, fall back safely to deterministic proposal
+        # If live API call failed/timed out, raise so the runner cleanly records an honest failure or timeout refusal
+        if last_exception:
+            raise last_exception
+
         return self._mock_propose_action(contract, history, available_tools)
 
     def _clean_and_parse_action(self, text: str) -> ProposedAction:

@@ -36,10 +36,13 @@ class VerificationResult(BaseModel):
     reason: str
 
 
+from datetime import datetime
+
 class VerificationEngine:
     """
     Evaluates execution observations against GoalContract success conditions.
     Enforces that verification proof MUST derive from independent application state (T2/T3).
+    Prevents stale verifications by enforcing atomic timestamp / epoch checks.
     """
 
     @classmethod
@@ -48,15 +51,19 @@ class VerificationEngine:
         contract: GoalContract,
         task: Task,
         observations: List[Observation],
-        session: Optional[Session] = None
+        session: Optional[Session] = None,
+        action_timestamp: Optional[datetime] = None
     ) -> VerificationResult:
         """
         Evaluates task observations against contract conditions.
+        If action_timestamp is provided, rejects any observations or application records
+        created prior to the current mutating action.
         """
-        # First, filter observations by trust level
+        # First, filter observations by trust level and freshness
         t2_t3_observations = [
             obs for obs in observations
             if obs.trust_level in [TrustLevel.T2, TrustLevel.T3]
+            and (action_timestamp is None or obs.timestamp >= action_timestamp)
         ]
 
         # Explicit check: If there are NO T2/T3 observations, verification fails immediately

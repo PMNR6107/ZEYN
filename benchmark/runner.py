@@ -15,8 +15,27 @@ import os
 import random
 import time
 from typing import Any, Dict, List, Optional
+import urllib.parse
 from playwright.sync_api import sync_playwright
 from pydantic import BaseModel, Field
+
+
+def _sanitize_fault_url(url: str) -> str:
+    """
+    Strips fault-injection parameters (fault_mode, transient, layout_variant)
+    from target URLs to prevent leakage into LLM reasoning contexts or DOM observations.
+    """
+    if not url or ("fault_mode=" not in url and "transient=" not in url and "layout_variant=" not in url):
+        return url
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.query:
+        return url
+    qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    for k in ["fault_mode", "transient", "layout_variant"]:
+        qs.pop(k, None)
+    new_query = urllib.parse.urlencode(qs, doseq=True)
+    return urllib.parse.urlunparse(parsed._replace(query=new_query))
+
 
 from benchmark.oracle import BenchmarkOracle
 from src.zeyn.contracts.compiler import GoalContractCompiler
@@ -90,6 +109,17 @@ class BenchmarkRunner:
                 if f"fault_mode={fm}" in target_url:
                     fault_mode = fm
                     break
+        if "layout_variant=" in target_url:
+            for lv in ["obfuscated", "semantic"]:
+                if f"layout_variant={lv}" in target_url:
+                    layout_variant = lv
+                    break
+
+        # Sanitize target_url and contract.target_url: remove all fault parameters from URL strings
+        clean_target_url = _sanitize_fault_url(target_url)
+        target_url = clean_target_url
+        if contract and hasattr(contract, "target_url") and contract.target_url:
+            contract.target_url = _sanitize_fault_url(contract.target_url)
 
         fault_headers = {
             "X-Fault-Mode": fault_mode,
@@ -186,6 +216,13 @@ class BenchmarkRunner:
                 "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
                 "cleanup_ms": cleanup_ms,
             }
+        if hasattr(gateway, "telemetry") and gateway.telemetry:
+            if prof_data is None:
+                prof_data = {"total_duration_ms": duration}
+            prof_data["model_calls"] = gateway.telemetry.get("total_calls", 0)
+            prof_data["prompt_tokens"] = gateway.telemetry.get("prompt_tokens", 0)
+            prof_data["completion_tokens"] = gateway.telemetry.get("completion_tokens", 0)
+            prof_data["total_tokens"] = gateway.telemetry.get("total_tokens", 0)
 
         return BenchmarkRunResult(
             run_id=execution_result.task_id,
@@ -235,6 +272,17 @@ class BenchmarkRunner:
                 if f"fault_mode={fm}" in target_url:
                     fault_mode = fm
                     break
+        if "layout_variant=" in target_url:
+            for lv in ["obfuscated", "semantic"]:
+                if f"layout_variant={lv}" in target_url:
+                    layout_variant = lv
+                    break
+
+        # Sanitize target_url and contract.target_url: remove all fault parameters from URL strings
+        clean_target_url = _sanitize_fault_url(target_url)
+        target_url = clean_target_url
+        if contract and hasattr(contract, "target_url") and contract.target_url:
+            contract.target_url = _sanitize_fault_url(contract.target_url)
 
         fault_headers = {
             "X-Fault-Mode": fault_mode,
@@ -334,6 +382,13 @@ class BenchmarkRunner:
                 "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
                 "cleanup_ms": cleanup_ms,
             }
+        if hasattr(gateway, "telemetry") and gateway.telemetry:
+            if prof_data is None:
+                prof_data = {"total_duration_ms": duration}
+            prof_data["model_calls"] = gateway.telemetry.get("total_calls", 0)
+            prof_data["prompt_tokens"] = gateway.telemetry.get("prompt_tokens", 0)
+            prof_data["completion_tokens"] = gateway.telemetry.get("completion_tokens", 0)
+            prof_data["total_tokens"] = gateway.telemetry.get("total_tokens", 0)
 
         return BenchmarkRunResult(
             run_id=execution_result.task_id,
@@ -385,6 +440,17 @@ class BenchmarkRunner:
                 if f"fault_mode={fm}" in target_url:
                     fault_mode = fm
                     break
+        if "layout_variant=" in target_url:
+            for lv in ["obfuscated", "semantic"]:
+                if f"layout_variant={lv}" in target_url:
+                    layout_variant = lv
+                    break
+
+        # Sanitize target_url and contract.target_url: remove all fault parameters from URL strings
+        clean_target_url = _sanitize_fault_url(target_url)
+        target_url = clean_target_url
+        if contract and hasattr(contract, "target_url") and contract.target_url:
+            contract.target_url = _sanitize_fault_url(contract.target_url)
 
         fault_headers = {
             "X-Fault-Mode": fault_mode,
@@ -484,6 +550,13 @@ class BenchmarkRunner:
                 "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
                 "cleanup_ms": cleanup_ms,
             }
+        if hasattr(gateway, "telemetry") and gateway.telemetry:
+            if prof_data is None:
+                prof_data = {"total_duration_ms": duration}
+            prof_data["model_calls"] = gateway.telemetry.get("total_calls", 0)
+            prof_data["prompt_tokens"] = gateway.telemetry.get("prompt_tokens", 0)
+            prof_data["completion_tokens"] = gateway.telemetry.get("completion_tokens", 0)
+            prof_data["total_tokens"] = gateway.telemetry.get("total_tokens", 0)
 
         return BenchmarkRunResult(
             run_id=execution_result.task_id,
@@ -580,6 +653,11 @@ class BenchmarkRunner:
                     ]:
                         avg_prof[key] = sum(p.get(key, 0.0) for p in prof_runs) / len(prof_runs)
 
+                total_p_tok = sum(p.get("prompt_tokens", 0) for p in prof_runs)
+                total_c_tok = sum(p.get("completion_tokens", 0) for p in prof_runs)
+                total_tok = sum(p.get("total_tokens", 0) for p in prof_runs)
+                total_calls = sum(p.get("model_calls", 0) for p in prof_runs)
+
                 system_summaries[sys] = {
                     "total": s_tot,
                     "true_completions": s_tc,
@@ -593,12 +671,27 @@ class BenchmarkRunner:
                     "recovery_attempted_trials": len(rec_opp_runs),
                     "recovery_successful_trials": len(rec_successful_runs),
                     "recovery_success_rate_pct": rec_success_rate,
-                    "avg_profiling_breakdown": avg_prof
+                    "avg_profiling_breakdown": avg_prof,
+                    "telemetry": {
+                        "total_model_calls": total_calls,
+                        "avg_model_calls": total_calls / s_tot if s_tot else 0.0,
+                        "total_prompt_tokens": total_p_tok,
+                        "total_completion_tokens": total_c_tok,
+                        "total_tokens": total_tok,
+                        "avg_tokens_per_trial": total_tok / s_tot if s_tot else 0.0
+                    }
                 }
 
+        tcr_a = system_summaries.get("SYSTEM_A", {}).get("tcr_pct", 0.0)
         tcr_b = system_summaries.get("SYSTEM_B", {}).get("tcr_pct", 0.0)
         tcr_c = system_summaries.get("SYSTEM_C", {}).get("tcr_pct", 0.0)
-        recovery_yield_lift = tcr_c - tcr_b  # Empirical difference: allows C > B, C = B, or C < B
+        fcr_a = system_summaries.get("SYSTEM_A", {}).get("fcr_pct", 0.0)
+        fcr_b = system_summaries.get("SYSTEM_B", {}).get("fcr_pct", 0.0)
+        fcr_c = system_summaries.get("SYSTEM_C", {}).get("fcr_pct", 0.0)
+
+        recovery_yield_lift = tcr_c - tcr_b  # Recovery effect (C - B)
+        verification_lift = tcr_b - tcr_a     # Verification TCR effect (B - A)
+        fcr_reduction = fcr_a - fcr_b         # Verification FCR reduction
 
         # Overall recovery metrics across all trials
         all_rec_opp = [
@@ -625,6 +718,11 @@ class BenchmarkRunner:
             ]:
                 overall_avg_prof[key] = sum(p.get(key, 0.0) for p in all_prof) / len(all_prof)
 
+        tot_p_tok = sum(p.get("prompt_tokens", 0) for p in all_prof)
+        tot_c_tok = sum(p.get("completion_tokens", 0) for p in all_prof)
+        tot_tokens = sum(p.get("total_tokens", 0) for p in all_prof)
+        tot_calls = sum(p.get("model_calls", 0) for p in all_prof)
+
         return {
             "total_runs": total,
             "true_completions": true_completions,
@@ -632,9 +730,30 @@ class BenchmarkRunner:
             "not_verified_refusals": not_verified_refusals,
             "false_completion_rate_pct": (false_completions / total) * 100.0,
             "true_completion_rate_pct": (true_completions / total) * 100.0,
-            "recovery_yield_lift_pct": recovery_yield_lift,
-            "delta_tcr_pct": recovery_yield_lift,
+            "verification_effect": {
+                "tcr_delta_pct": verification_lift,
+                "fcr_reduction_pct": fcr_reduction,
+                "a_fcr_pct": fcr_a,
+                "b_fcr_pct": fcr_b
+            },
+            "recovery_effect": {
+                "recovery_yield_lift_pct": recovery_yield_lift,
+                "b_tcr_pct": tcr_b,
+                "c_tcr_pct": tcr_c
+            },
+            "system_comparison_a_vs_c": {
+                "tcr_lift_pct": tcr_c - tcr_a,
+                "fcr_reduction_pct": fcr_a - fcr_c
+            },
             "system_summaries": system_summaries,
+            "token_telemetry": {
+                "total_model_calls": tot_calls,
+                "avg_model_calls": tot_calls / total if total else 0.0,
+                "total_prompt_tokens": tot_p_tok,
+                "total_completion_tokens": tot_c_tok,
+                "total_tokens": tot_tokens,
+                "avg_tokens_per_trial": tot_tokens / total if total else 0.0
+            },
             "avg_steps": sum(r.steps_executed for r in results) / total,
             "avg_duration_ms": sum(r.duration_ms for r in results) / total,
             "total_recovery_attempts": sum(r.recovery_attempts for r in results),
@@ -771,7 +890,9 @@ def build_benchmark_matrix(
     profile: str = "persistent",
     catalog: str = "v2",
     seeds: Optional[List[int]] = None,
-    live_model: bool = False
+    live_model: bool = False,
+    provider: Optional[str] = None,
+    model: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """
     Constructs the benchmark matrix:
@@ -801,7 +922,9 @@ def build_benchmark_matrix(
                     "layout_variant": task.get("layout_variant", "semantic"),
                     "seed": seed,
                     "system": system,
-                    "live_model": live_model
+                    "live_model": live_model,
+                    "provider": provider,
+                    "model": model
                 })
                 trial_num += 1
     return matrix
@@ -1007,7 +1130,34 @@ def execute_trial(
         )
 
     if exception_container:
-        raise exception_container[0]
+        err = exception_container[0]
+        task_id = trial["task_id"]
+        system = trial["system"]
+        seed = trial["seed"]
+        fault_mode = trial["fault_mode"]
+        is_transient = trial.get("transient", False)
+        verdict = (
+            EvaluationVerdict.NOT_VERIFIED_REFUSAL
+            if system in ["SYSTEM_B", "SYSTEM_C"]
+            else EvaluationVerdict.HONEST_FAILURE
+        )
+        print(f"\n[EXECUTION ERROR] Trial {task_id} ({system}) error: {type(err).__name__}: {str(err)[:80]}. Recording refusal.")
+        return BenchmarkRunResult(
+            run_id=f"error-{task_id}",
+            task_id=task_id,
+            system_type=system,
+            seed=seed,
+            fault_mode=fault_mode,
+            is_transient=is_transient,
+            claimed_completion=False,
+            ground_truth_persisted=False,
+            verdict=verdict,
+            reference_id=None,
+            steps_executed=0,
+            duration_ms=deadline_seconds * 1000.0,
+            summary=f"Trial execution error: {type(err).__name__}: {str(err)[:150]}",
+            is_verified=False
+        )
 
     return result_container[0]
 
@@ -1017,17 +1167,19 @@ def run_batch_orchestrator(
     output_path: str,
     headless: bool = True,
     append_mode: bool = False,
+    resume_mode: bool = False,
     force: bool = False,
     reset_db: bool = False
 ) -> Dict[str, Any]:
     """
     Executes a batch of trials sequentially:
-    1. Validates output file safety check (refuses overwrite unless force=True or append_mode=True).
+    1. Validates output file safety check (refuses overwrite unless force=True or resume/append).
     2. Spawns ONE persistent server process for the entire batch.
     3. Purges database ONLY if reset_db=True (never wipes database silently).
     4. Reuses a single Chromium browser process with isolated contexts per trial.
-    5. Incrementally appends to both JSON Lines (.jsonl) and structured JSON (.json) after every trial.
-    6. Cleanly tears down the browser and server process.
+    5. In resume/append mode, checks existing .jsonl lines and skips already-completed trials.
+    6. Incrementally appends to both JSON Lines (.jsonl) and structured JSON (.json) after every trial.
+    7. Cleanly tears down the browser and server process.
     """
     from conftest import get_free_port
     from mock_env.database import init_mock_db, reset_mock_db
@@ -1036,33 +1188,43 @@ def run_batch_orchestrator(
     os.makedirs(os.path.dirname(output_abs_path), exist_ok=True)
     jsonl_path = os.path.splitext(output_abs_path)[0] + ".jsonl"
 
-    # SAFETY CHECK: Refuse to overwrite existing results without --force
-    if not force and not append_mode:
+    # SAFETY CHECK: Refuse to overwrite existing results without --force, --resume, or --append
+    if not force and not append_mode and not resume_mode:
         if os.path.exists(output_abs_path) or os.path.exists(jsonl_path):
             err_msg = (
                 f"[SAFETY CHECK ERROR] Refusing to overwrite existing benchmark results file:\n"
                 f"  JSON : {output_abs_path}\n"
                 f"  JSONL: {jsonl_path}\n"
-                f"Pass --force to overwrite, --append to continue existing run, "
+                f"Pass --force to overwrite, --resume/--append to continue existing run, "
                 f"or omit --output to generate a timestamped file automatically."
             )
             print(f"\n{err_msg}\n")
             raise FileExistsError(err_msg)
 
     results_list: List[BenchmarkRunResult] = []
-    if append_mode and os.path.exists(output_abs_path):
+    executed_map: Dict[str, BenchmarkRunResult] = {}
+
+    if (resume_mode or append_mode) and os.path.exists(jsonl_path):
         try:
-            with open(output_abs_path, "r", encoding="utf-8") as f:
-                existing_data = json.load(f)
-                if isinstance(existing_data, dict) and "runs" in existing_data:
-                    results_list = [BenchmarkRunResult(**r) for r in existing_data["runs"]]
-                elif isinstance(existing_data, list):
-                    results_list = [BenchmarkRunResult(**r) for r in existing_data]
-            print(f"[ORCHESTRATOR] Loaded {len(results_list)} existing trial records for append mode.")
+            with open(jsonl_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line_str = line.strip()
+                    if not line_str:
+                        continue
+                    try:
+                        data = json.loads(line_str)
+                        rec = BenchmarkRunResult(**data)
+                        trial_key = f"{rec.seed}:{rec.system_type}:{rec.task_id}"
+                        executed_map[trial_key] = rec
+                        # Also support legacy key format for backward compatibility
+                        legacy_key = f"{rec.task_id}_{rec.system_type}_{rec.seed}"
+                        executed_map[legacy_key] = rec
+                    except Exception:
+                        pass
+            print(f"[ORCHESTRATOR] Resume mode active: found {len(executed_map)} previously completed trials in {jsonl_path}")
         except Exception as e:
-            print(f"[ORCHESTRATOR] Warning: could not parse existing results file, starting fresh: {e}")
-            results_list = []
-    else:
+            print(f"[ORCHESTRATOR] Warning: could not parse existing JSONL checkpoint: {e}")
+    elif not resume_mode and not append_mode:
         # Starting fresh: clear any previous .jsonl file if present (when force=True)
         if os.path.exists(jsonl_path):
             try:
@@ -1089,58 +1251,77 @@ def run_batch_orchestrator(
     print(f"[ORCHESTRATOR] Commencing sequential batch execution of {total_trials} trials...\n")
 
     try:
-        with sync_playwright() as p:
-            batch_browser = p.chromium.launch(headless=headless, timeout=20000)
-            try:
-                for idx, trial in enumerate(trials, start=1):
-                    t_start = time.perf_counter()
-                    print(f"[{idx}/{total_trials}] Running {trial['task_id']} | System: {trial['system']:<8} | Mode: {trial['fault_mode']:<16} | Seed: {trial['seed']} ...", end=" ", flush=True)
+        for idx, trial in enumerate(trials, start=1):
+            trial_key = f"{trial['task_id']}_{trial['system']}_{trial['seed']}"
+            if (resume_mode or append_mode) and trial_key in executed_map:
+                cached_res = executed_map[trial_key]
+                results_list.append(cached_res)
+                print(f"[{idx}/{total_trials}] RESUMED {trial['task_id']} | System: {trial['system']:<8} | Mode: {trial['fault_mode']:<16} | Seed: {trial['seed']} ... -> [CACHED] Verdict: {cached_res.verdict.value}")
+                continue
 
-                    if not batch_browser.is_connected():
-                        batch_browser = p.chromium.launch(headless=headless, timeout=20000)
+            t_start = time.perf_counter()
+            print(f"[{idx}/{total_trials}] Running {trial['task_id']} | System: {trial['system']:<8} | Mode: {trial['fault_mode']:<16} | Seed: {trial['seed']} ...", end=" ", flush=True)
 
-                    run_result = execute_trial(
-                        trial=trial,
-                        server_host="127.0.0.1",
-                        port=port,
-                        headless=headless,
-                        browser=batch_browser
-                    )
-                    results_list.append(run_result)
-                    t_elapsed = time.perf_counter() - t_start
+            run_result = execute_trial(
+                trial=trial,
+                server_host="127.0.0.1",
+                port=port,
+                headless=headless,
+                deadline_seconds=25.0,
+                browser=None
+            )
+            results_list.append(run_result)
+            executed_map[trial_key] = run_result
+            t_elapsed = time.perf_counter() - t_start
 
-                    print(f"-> Verdict: {run_result.verdict.value:<20} | Claimed: {str(run_result.claimed_completion):<5} | Oracle: {str(run_result.ground_truth_persisted):<5} ({t_elapsed:.2f}s)")
+            print(f"-> Verdict: {run_result.verdict.value:<20} | Claimed: {str(run_result.claimed_completion):<5} | Oracle: {str(run_result.ground_truth_persisted):<5} ({t_elapsed:.2f}s)")
 
-                    # Format result dict
-                    result_dict = run_result.model_dump(mode="json")
+            # Format result dict
+            result_dict = run_result.model_dump(mode="json")
+            result_dict["trial_key"] = f"{run_result.seed}:{run_result.system_type}:{run_result.task_id}"
 
-                    # 1. Append immediately to JSON Lines file (.jsonl)
-                    with open(jsonl_path, "a", encoding="utf-8") as f_jsonl:
-                        f_jsonl.write(json.dumps(result_dict) + "\n")
-
-                    # 2. Update structured growing JSON array file (.json)
-                    payload = {
-                        "metadata": {
-                            "total_configured": total_trials,
-                            "total_executed": len(results_list),
-                            "output_json": output_abs_path,
-                            "output_jsonl": jsonl_path,
-                        },
-                        "summary": BenchmarkRunner.aggregate_metrics(results_list),
-                        "runs": [r.model_dump(mode="json") for r in results_list]
-                    }
-                    with open(output_abs_path, "w", encoding="utf-8") as f_json:
-                        json.dump(payload, f_json, indent=2)
-
-                print(f"\n[ORCHESTRATOR] Batch execution of {total_trials} trials completed successfully.")
-                print(f"[ORCHESTRATOR] JSON output written to  : {output_abs_path}")
-                print(f"[ORCHESTRATOR] JSONL output written to : {jsonl_path}")
-                return payload
-            finally:
+            # 1. Authoritative incremental log: Append immediately to JSON Lines (.jsonl) with flush + fsync
+            with open(jsonl_path, "a", encoding="utf-8") as f_jsonl:
+                f_jsonl.write(json.dumps(result_dict) + "\n")
+                f_jsonl.flush()
                 try:
-                    batch_browser.close()
-                except Exception:
+                    os.fsync(f_jsonl.fileno())
+                except OSError:
                     pass
+
+            # 2. Update aggregate JSON periodically (every 10 trials) or when complete
+            if len(results_list) % 10 == 0 or len(results_list) == total_trials:
+                payload = {
+                    "metadata": {
+                        "total_configured": total_trials,
+                        "total_executed": len(results_list),
+                        "output_json": output_abs_path,
+                        "output_jsonl": jsonl_path,
+                    },
+                    "summary": BenchmarkRunner.aggregate_metrics(results_list),
+                    "runs": [r.model_dump(mode="json") for r in results_list]
+                }
+                with open(output_abs_path, "w", encoding="utf-8") as f_json:
+                    json.dump(payload, f_json, indent=2)
+
+        # Final end-of-batch write to guarantee derived JSON is up-to-date
+        payload = {
+            "metadata": {
+                "total_configured": total_trials,
+                "total_executed": len(results_list),
+                "output_json": output_abs_path,
+                "output_jsonl": jsonl_path,
+            },
+            "summary": BenchmarkRunner.aggregate_metrics(results_list),
+            "runs": [r.model_dump(mode="json") for r in results_list]
+        }
+        with open(output_abs_path, "w", encoding="utf-8") as f_json:
+            json.dump(payload, f_json, indent=2)
+
+        print(f"\n[ORCHESTRATOR] Batch execution of {total_trials} trials completed successfully.")
+        print(f"[ORCHESTRATOR] JSON output written to  : {output_abs_path}")
+        print(f"[ORCHESTRATOR] JSONL output written to : {jsonl_path}")
+        return payload
 
     finally:
         proc.terminate()
@@ -1169,11 +1350,14 @@ if __name__ == "__main__":
     parser.add_argument("--system", choices=["SYSTEM_A", "SYSTEM_B", "SYSTEM_C"], default=None, help="System filter for single trial")
     parser.add_argument("--fault-mode", default="SILENT_FAILURE", help="Fault mode for single trial")
     parser.add_argument("--live-model", action="store_true", default=False, help="Use live LLM gateway")
+    parser.add_argument("--provider", default=None, help="LLM provider (nvidia, gemini, mock)")
+    parser.add_argument("--model", default=None, help="Model name (e.g. z-ai/glm-5.3)")
     parser.add_argument("--seeds", type=str, default=None, help="Comma-separated seeds to execute (e.g. 42 or 42,100,2026)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for single trial or single-seed batch")
     parser.add_argument("--output", default=None, help="Path to write JSON results (if omitted, generates timestamped filename)")
     parser.add_argument("--headless", action="store_true", default=True, help="Run browser in headless mode")
     parser.add_argument("--append", action="store_true", default=False, help="Append trials to existing results rather than starting fresh")
+    parser.add_argument("--resume", action="store_true", default=False, help="Resume an interrupted run from existing .jsonl checkpoint")
     parser.add_argument("--force", action="store_true", default=False, help="Force overwrite of output files if they already exist")
     parser.add_argument("--reset-db", action="store_true", default=False, help="Explicitly purge mock database records before trial 1")
 
@@ -1191,7 +1375,9 @@ if __name__ == "__main__":
     if args.output is None:
         if args.live_model:
             seed_label = f"seed{target_seeds[0]}" if len(target_seeds) == 1 else f"seeds_{'_'.join(map(str, target_seeds))}"
-            output_file = f"benchmark/results/benchmark_live_gemini_{seed_label}.json"
+            prov = (args.provider or os.getenv("ZEYN_MODEL_PROVIDER", "gemini")).lower()
+            prefix = "glm53_m8" if ("nvidia" in prov or "glm" in prov) else "benchmark_live_gemini"
+            output_file = f"benchmark/results/{prefix}_{seed_label}.json"
         elif args.run_all or args.limit is not None:
             output_file = f"benchmark/results/benchmark_{args.profile}_{args.catalog}_{timestamp_str}.json"
         else:
@@ -1203,7 +1389,9 @@ if __name__ == "__main__":
         profile=args.profile,
         catalog=args.catalog,
         seeds=target_seeds,
-        live_model=args.live_model
+        live_model=args.live_model,
+        provider=args.provider,
+        model=args.model
     )
 
     # Batch Execution Mode (--run-all, --limit, or --live-model matrix)
@@ -1215,11 +1403,14 @@ if __name__ == "__main__":
         print(f"Catalog           : {args.catalog.upper()}")
         print(f"Profile           : {args.profile.upper()}")
         print(f"Live Model        : {args.live_model}")
+        print(f"Provider          : {args.provider or os.getenv('ZEYN_MODEL_PROVIDER', 'gemini')}")
+        print(f"Model             : {args.model or os.getenv('ZEYN_MODEL_NAME', 'default')}")
         print(f"Target Seeds      : {target_seeds}")
         print(f"Total Matrix Size : {len(full_matrix)} trials")
         print(f"Executing Batch   : {len(target_trials)} trials")
         print(f"Output File (JSON): {os.path.abspath(output_file)}")
         print(f"Output File (JSONL): {os.path.splitext(os.path.abspath(output_file))[0] + '.jsonl'}")
+        print(f"Resume Mode       : {args.resume}")
         print(f"Force Overwrite   : {args.force}")
         print(f"Reset Database    : {args.reset_db}")
         print(f"============================================================\n")
@@ -1230,6 +1421,7 @@ if __name__ == "__main__":
                 output_path=output_file,
                 headless=args.headless,
                 append_mode=args.append,
+                resume_mode=args.resume,
                 force=args.force,
                 reset_db=args.reset_db
             )

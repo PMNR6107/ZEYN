@@ -11,6 +11,8 @@ import json
 import os
 import sys
 import time
+
+sys.path.insert(0, os.path.abspath("."))
 from benchmark.runner import run_batch_orchestrator
 
 smoke_trials = [

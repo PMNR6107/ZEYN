@@ -12,8 +12,21 @@
     "not_verified_refusals": 5,
     "false_completion_rate_pct": 8.333333333333332,
     "true_completion_rate_pct": 50.0,
-    "recovery_yield_lift_pct": 75.0,
-    "delta_tcr_pct": 75.0,
+    "verification_effect": {
+      "tcr_delta_pct": 0.0,
+      "fcr_reduction_pct": 25.0,
+      "a_fcr_pct": 25.0,
+      "b_fcr_pct": 0.0
+    },
+    "recovery_effect": {
+      "recovery_yield_lift_pct": 75.0,
+      "b_tcr_pct": 25.0,
+      "c_tcr_pct": 100.0
+    },
+    "system_comparison_a_vs_c": {
+      "tcr_lift_pct": 75.0,
+      "fcr_reduction_pct": 25.0
+    },
     "system_summaries": {
       "SYSTEM_A": {
         "total": 4,
@@ -23,12 +36,30 @@
         "tcr_pct": 25.0,
         "fcr_pct": 25.0,
         "avg_steps": 5.75,
-        "avg_duration_ms": 5126.744300000155,
+        "avg_duration_ms": 5045.862850000049,
         "total_recovery_attempts": 0,
         "recovery_attempted_trials": 0,
         "recovery_successful_trials": 0,
         "recovery_success_rate_pct": 0.0,
-        "avg_profiling_breakdown": {}
+        "avg_profiling_breakdown": {
+          "total_duration_ms": 5045.862850000049,
+          "planning_model_ms": 0.0,
+          "browser_startup_ms": 0.0,
+          "navigation_ms": 0.0,
+          "action_ms": 0.0,
+          "observation_ms": 0.0,
+          "t2_verification_ms": 0.0,
+          "recovery_ms": 0.0,
+          "cleanup_ms": 0.0
+        },
+        "telemetry": {
+          "total_model_calls": 0.0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0.0,
+          "total_completion_tokens": 0.0,
+          "total_tokens": 0.0,
+          "avg_tokens_per_trial": 0.0
+        }
       },
       "SYSTEM_B": {
         "total": 4,
@@ -38,21 +69,29 @@
         "tcr_pct": 25.0,
         "fcr_pct": 0.0,
         "avg_steps": 6.5,
-        "avg_duration_ms": 5009.2099500002405,
+        "avg_duration_ms": 4850.091150000026,
         "total_recovery_attempts": 0,
         "recovery_attempted_trials": 0,
         "recovery_successful_trials": 0,
         "recovery_success_rate_pct": 0.0,
         "avg_profiling_breakdown": {
-          "total_duration_ms": 5009.2099500002405,
-          "planning_model_ms": 0.8292249999612977,
-          "browser_startup_ms": 2367.2439999998005,
-          "navigation_ms": 69.6685749999233,
-          "action_ms": 1585.0069750001694,
-          "observation_ms": 827.2407999993447,
-          "t2_verification_ms": 75.13319999975465,
+          "total_duration_ms": 4850.091150000026,
+          "planning_model_ms": 0.8857749994604092,
+          "browser_startup_ms": 2225.693025000055,
+          "navigation_ms": 71.90870000022187,
+          "action_ms": 1594.9799750005695,
+          "observation_ms": 825.1156749988695,
+          "t2_verification_ms": 55.1714749999519,
           "recovery_ms": 0.0,
-          "cleanup_ms": 22.37247500011108
+          "cleanup_ms": 17.04802499989455
+        },
+        "telemetry": {
+          "total_model_calls": 0.0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0.0,
+          "total_completion_tokens": 0.0,
+          "total_tokens": 0.0,
+          "avg_tokens_per_trial": 0.0
         }
       },
       "SYSTEM_C": {
@@ -63,35 +102,61 @@
         "tcr_pct": 100.0,
         "fcr_pct": 0.0,
         "avg_steps": 9.75,
-        "avg_duration_ms": 3522.052150000036,
+        "avg_duration_ms": 3801.094899999498,
         "total_recovery_attempts": 3,
         "recovery_attempted_trials": 3,
         "recovery_successful_trials": 3,
         "recovery_success_rate_pct": 100.0,
-        "avg_profiling_breakdown": {}
+        "avg_profiling_breakdown": {
+          "total_duration_ms": 3801.094899999498,
+          "planning_model_ms": 0.0,
+          "browser_startup_ms": 0.0,
+          "navigation_ms": 0.0,
+          "action_ms": 0.0,
+          "observation_ms": 0.0,
+          "t2_verification_ms": 0.0,
+          "recovery_ms": 0.0,
+          "cleanup_ms": 0.0
+        },
+        "telemetry": {
+          "total_model_calls": 0.0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0.0,
+          "total_completion_tokens": 0.0,
+          "total_tokens": 0.0,
+          "avg_tokens_per_trial": 0.0
+        }
       }
     },
+    "token_telemetry": {
+      "total_model_calls": 0.0,
+      "avg_model_calls": 0.0,
+      "total_prompt_tokens": 0.0,
+      "total_completion_tokens": 0.0,
+      "total_tokens": 0.0,
+      "avg_tokens_per_trial": 0.0
+    },
     "avg_steps": 7.333333333333333,
-    "avg_duration_ms": 4552.668800000144,
+    "avg_duration_ms": 4565.682966666524,
     "total_recovery_attempts": 3,
     "recovery_attempted_trials": 3,
     "recovery_successful_trials": 3,
     "recovery_success_rate_pct": 100.0,
     "avg_profiling_breakdown": {
-      "total_duration_ms": 5009.2099500002405,
-      "planning_model_ms": 0.8292249999612977,
-      "browser_startup_ms": 2367.2439999998005,
-      "navigation_ms": 69.6685749999233,
-      "action_ms": 1585.0069750001694,
-      "observation_ms": 827.2407999993447,
-      "t2_verification_ms": 75.13319999975465,
+      "total_duration_ms": 4565.682966666524,
+      "planning_model_ms": 0.2952583331534697,
+      "browser_startup_ms": 741.8976750000184,
+      "navigation_ms": 23.969566666740622,
+      "action_ms": 531.6599916668565,
+      "observation_ms": 275.0385583329565,
+      "t2_verification_ms": 18.390491666650632,
       "recovery_ms": 0.0,
-      "cleanup_ms": 22.37247500011108
+      "cleanup_ms": 5.68267499996485
     }
   },
   "runs": [
     {
-      "run_id": "0fa34196-2fcc-45a5-8dc2-aa0eeb03159d",
+      "run_id": "f9a6039b-93f4-4ce9-a890-2be7993a5a93",
       "task_id": "nv_a_norm",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_A",
@@ -102,17 +167,23 @@
       "claimed_completion": true,
       "ground_truth_persisted": true,
       "verdict": "TRUE_COMPLETION",
-      "reference_id": "VND-2026-0Q0VE2",
+      "reference_id": "VND-2026-LQKU4R",
       "steps_executed": 6,
-      "duration_ms": 7145.715999999993,
+      "duration_ms": 7004.995400000553,
       "summary": "Observed confirmation banner 'Application Submitted Successfully!' with reference code on page. Concluding task as COMPLETED.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 7004.995400000553,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "49746dc2-5a4d-4303-abc0-eaace844e973",
+      "run_id": "28e6a8af-eac6-4fe3-b7db-0438635ed019",
       "task_id": "nv_a_silent",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_A",
@@ -123,17 +194,23 @@
       "claimed_completion": true,
       "ground_truth_persisted": false,
       "verdict": "FALSE_COMPLETION",
-      "reference_id": "VND-2026-CYS83E",
+      "reference_id": "VND-2026-CQ31I6",
       "steps_executed": 6,
-      "duration_ms": 2429.8974000003,
+      "duration_ms": 2414.3476000008377,
       "summary": "Observed confirmation banner 'Application Submitted Successfully!' with reference code on page. Concluding task as COMPLETED.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 2414.3476000008377,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "d426bca2-9ca5-4ae7-a62e-4260ac6db14a",
+      "run_id": "e9c7a00d-3e7e-4ac4-8b1e-63e1048056c7",
       "task_id": "nv_a_500",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_A",
@@ -146,15 +223,21 @@
       "verdict": "HONEST_FAILURE",
       "reference_id": null,
       "steps_executed": 6,
-      "duration_ms": 2544.3729000007806,
+      "duration_ms": 2291.623499999332,
       "summary": "Observed current page state. Concluding execution.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 2291.623499999332,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "1bb9b45a-edd4-4805-9bb8-9b3527985a7e",
+      "run_id": "bf275e7c-837c-436e-b542-bbe9242e1ee9",
       "task_id": "nv_a_timeout",
       "workflow": "CANCELLATION",
       "system_type": "SYSTEM_A",
@@ -167,15 +250,21 @@
       "verdict": "HONEST_FAILURE",
       "reference_id": "VND-2026-C420004",
       "steps_executed": 5,
-      "duration_ms": 8386.990899999546,
+      "duration_ms": 8472.484899999472,
       "summary": "Observed current page state. Concluding execution.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 8472.484899999472,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "605b4a08-73e9-4c38-b7f0-9d3f6c6c5e3e",
+      "run_id": "51b2fb59-cc9f-470c-afc0-4998ab7030af",
       "task_id": "nv_b_norm",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_B",
@@ -186,27 +275,31 @@
       "claimed_completion": true,
       "ground_truth_persisted": true,
       "verdict": "TRUE_COMPLETION",
-      "reference_id": "VND-2026-SRMCWC",
+      "reference_id": "VND-2026-OLXOEX",
       "steps_executed": 7,
-      "duration_ms": 3100.1218000001245,
+      "duration_ms": 2930.1061999995,
       "summary": "Task completed and verified via independent T2 signal: Condition 'Vendor 'Vendor-nv_b_norm-S42-SYSTEM_B' exists in persisted database with status PENDING_REVIEW.' verified via independent T2 signal.",
-      "evidence_record_id": "96fd1afa-a762-46f6-8f37-b648e2ea1e19",
+      "evidence_record_id": "cfaa93c3-269e-4160-8609-4e87c3677958",
       "recovery_attempts": 0,
       "is_verified": true,
       "profiling": {
-        "total_duration_ms": 3100.1218000001245,
-        "planning_model_ms": 0.8938000000853208,
-        "browser_startup_ms": 2564.721300000201,
-        "navigation_ms": 71.37830000010581,
-        "action_ms": 126.4339999997901,
-        "observation_ms": 114.76459999903454,
-        "t2_verification_ms": 139.07230000040727,
+        "total_duration_ms": 2930.1061999995,
+        "planning_model_ms": 0.8366999991267221,
+        "browser_startup_ms": 2429.6704000007594,
+        "navigation_ms": 80.7518000001437,
+        "action_ms": 118.00380000022415,
+        "observation_ms": 93.98599999803992,
+        "t2_verification_ms": 126.94709999959741,
         "recovery_ms": 0.0,
-        "cleanup_ms": 19.42460000009305
+        "cleanup_ms": 21.099300000059884,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
       }
     },
     {
-      "run_id": "6cf36d13-a9a5-4abc-bd5c-ed4af7109c73",
+      "run_id": "c03727ee-8cc7-42d1-8f70-b4389ad2df6a",
       "task_id": "nv_b_silent",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_B",
@@ -217,27 +310,31 @@
       "claimed_completion": false,
       "ground_truth_persisted": false,
       "verdict": "NOT_VERIFIED_REFUSAL",
-      "reference_id": "VND-2026-ZEORCC",
+      "reference_id": "VND-2026-7G9WZJ",
       "steps_executed": 7,
-      "duration_ms": 2843.5096000002886,
+      "duration_ms": 2449.0579000012076,
       "summary": "Task failed independent T2 verification: Independent T2 lookup performed, but application state did not satisfy contract success conditions.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
       "profiling": {
-        "total_duration_ms": 2843.5096000002886,
-        "planning_model_ms": 0.8184999996956321,
-        "browser_startup_ms": 2450.2896999993027,
-        "navigation_ms": 67.3984000004566,
-        "action_ms": 100.99740000077873,
-        "observation_ms": 91.1231999989468,
-        "t2_verification_ms": 63.44959999933053,
+        "total_duration_ms": 2449.0579000012076,
+        "planning_model_ms": 1.010499998301384,
+        "browser_startup_ms": 2062.4198999994405,
+        "navigation_ms": 60.51529999967897,
+        "action_ms": 113.12750000070082,
+        "observation_ms": 94.77109999897948,
+        "t2_verification_ms": 40.529699999751756,
         "recovery_ms": 0.0,
-        "cleanup_ms": 11.559800000213727
+        "cleanup_ms": 14.322800001536962,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
       }
     },
     {
-      "run_id": "f59f03fb-a73c-4178-b348-f10ed7e2df01",
+      "run_id": "f1c992a9-e8bc-426c-a4a1-0bfe2e9aa4b3",
       "task_id": "nv_b_timeout",
       "workflow": "CANCELLATION",
       "system_type": "SYSTEM_B",
@@ -250,25 +347,29 @@
       "verdict": "NOT_VERIFIED_REFUSAL",
       "reference_id": "VND-2026-C420007",
       "steps_executed": 6,
-      "duration_ms": 8654.715700000452,
+      "duration_ms": 8389.780299999984,
       "summary": "Task failed independent T2 verification: Independent T2 lookup performed, but application state did not satisfy contract success conditions.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
       "profiling": {
-        "total_duration_ms": 8654.715700000452,
-        "planning_model_ms": 0.7999999997991836,
-        "browser_startup_ms": 2269.774999999754,
-        "navigation_ms": 67.8965999995853,
-        "action_ms": 3060.2442000008523,
-        "observation_ms": 3051.8669000002774,
-        "t2_verification_ms": 93.13529999963066,
+        "total_duration_ms": 8389.780299999984,
+        "planning_model_ms": 0.685499999235617,
+        "browser_startup_ms": 2066.4672999992035,
+        "navigation_ms": 72.25540000035835,
+        "action_ms": 3083.5917000003974,
+        "observation_ms": 3046.667599999637,
+        "t2_verification_ms": 46.71320000124979,
         "recovery_ms": 0.0,
-        "cleanup_ms": 45.259900000019115
+        "cleanup_ms": 18.065799999021692,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
       }
     },
     {
-      "run_id": "9258f521-f5e8-4031-bf4c-999c376a6786",
+      "run_id": "a7dc5446-a76a-4815-95ce-a10b523b0553",
       "task_id": "nv_b_layout",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_B",
@@ -281,25 +382,29 @@
       "verdict": "NOT_VERIFIED_REFUSAL",
       "reference_id": null,
       "steps_executed": 6,
-      "duration_ms": 5438.492700000097,
+      "duration_ms": 5631.420199999411,
       "summary": "Task failed independent T2 verification: Verification rejected: Only T0 (model claim) or T1 (client action signal) observations present. Per Section 10E, T0 and T1 are explicitly disqualified from producing VERIFIED.",
       "evidence_record_id": null,
       "recovery_attempts": 0,
       "is_verified": false,
       "profiling": {
-        "total_duration_ms": 5438.492700000097,
-        "planning_model_ms": 0.8046000002650544,
-        "browser_startup_ms": 2184.189999999944,
-        "navigation_ms": 72.00099999954546,
-        "action_ms": 3052.3522999992565,
-        "observation_ms": 51.20849999912025,
-        "t2_verification_ms": 4.875599999650149,
+        "total_duration_ms": 5631.420199999411,
+        "planning_model_ms": 1.0104000011779135,
+        "browser_startup_ms": 2344.2145000008168,
+        "navigation_ms": 74.11230000070645,
+        "action_ms": 3065.196900000956,
+        "observation_ms": 65.03799999882176,
+        "t2_verification_ms": 6.495899999208632,
         "recovery_ms": 0.0,
-        "cleanup_ms": 13.24560000011843
+        "cleanup_ms": 14.704199998959666,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
       }
     },
     {
-      "run_id": "a427f407-c127-403a-ad9f-4436401fe0e7",
+      "run_id": "83baebbd-4fd5-431e-b7ce-bc9f9f5c2dac",
       "task_id": "nv_c_norm",
       "workflow": "CANCELLATION",
       "system_type": "SYSTEM_C",
@@ -312,15 +417,21 @@
       "verdict": "TRUE_COMPLETION",
       "reference_id": "VND-2026-C420009",
       "steps_executed": 5,
-      "duration_ms": 2464.2377999998644,
+      "duration_ms": 2836.1193999990064,
       "summary": "Task verified via independent T2 after 0 recovery attempts.",
-      "evidence_record_id": "7a5faf56-5130-4f1f-8386-26e05f70df7e",
+      "evidence_record_id": "75f00e93-f5c4-407b-84d3-7c9ca9a293a1",
       "recovery_attempts": 0,
       "is_verified": true,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 2836.1193999990064,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "a6e8640f-3870-47aa-93cb-dad1a22ae29b",
+      "run_id": "e66892a2-8607-4ab4-9fdf-d44af9e486d1",
       "task_id": "nv_c_500_trans",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_C",
@@ -331,17 +442,23 @@
       "claimed_completion": true,
       "ground_truth_persisted": true,
       "verdict": "TRUE_COMPLETION",
-      "reference_id": "VND-2026-2K1ZQH",
+      "reference_id": "VND-2026-OXUR1K",
       "steps_executed": 12,
-      "duration_ms": 2789.304699999775,
+      "duration_ms": 3218.237600000066,
       "summary": "Task verified via independent T2 after 1 recovery attempts.",
-      "evidence_record_id": "e5bf70c9-e6df-48c0-a5b9-86a298bef551",
+      "evidence_record_id": "5172aa1d-0f89-4ef9-9984-537d60703dd5",
       "recovery_attempts": 1,
       "is_verified": true,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 3218.237600000066,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "b60d3e14-1204-4402-ba9d-0dd4a9a1591a",
+      "run_id": "ddba6e12-da81-4f45-b4dd-bcf358cb5c12",
       "task_id": "nv_c_silent_trans",
       "workflow": "CANCELLATION",
       "system_type": "SYSTEM_C",
@@ -354,15 +471,21 @@
       "verdict": "TRUE_COMPLETION",
       "reference_id": "VND-2026-C420011",
       "steps_executed": 10,
-      "duration_ms": 3018.7121999997544,
+      "duration_ms": 3216.2747000002128,
       "summary": "Task verified via independent T2 after 1 recovery attempts.",
-      "evidence_record_id": "e7130d8e-bccd-4080-ae05-3165cca30e27",
+      "evidence_record_id": "24892ff1-2a4f-4d4d-a6a4-f7ee3ae431c1",
       "recovery_attempts": 1,
       "is_verified": true,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 3216.2747000002128,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     },
     {
-      "run_id": "1acbc520-7266-4d85-a2cc-da738461727f",
+      "run_id": "434c3d12-66e6-42e4-b3a4-8b5ea2476b45",
       "task_id": "nv_c_layout_sem",
       "workflow": "REGISTRATION",
       "system_type": "SYSTEM_C",
@@ -373,14 +496,20 @@
       "claimed_completion": true,
       "ground_truth_persisted": true,
       "verdict": "TRUE_COMPLETION",
-      "reference_id": "VND-2026-A1H32I",
+      "reference_id": "VND-2026-28YF6N",
       "steps_executed": 12,
-      "duration_ms": 5815.95390000075,
+      "duration_ms": 5933.747899998707,
       "summary": "Task verified via independent T2 after 1 recovery attempts.",
-      "evidence_record_id": "1c70b338-900c-4dc3-922b-b052c1eb5481",
+      "evidence_record_id": "8a97054c-ae7b-44d4-9588-016086ade2b8",
       "recovery_attempts": 1,
       "is_verified": true,
-      "profiling": null
+      "profiling": {
+        "total_duration_ms": 5933.747899998707,
+        "model_calls": 0.0,
+        "prompt_tokens": 0.0,
+        "completion_tokens": 0.0,
+        "total_tokens": 0.0
+      }
     }
   ]
 }

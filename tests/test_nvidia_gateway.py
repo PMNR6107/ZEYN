@@ -151,8 +151,10 @@ def test_model_gateway_factory_selection():
     from src.zeyn.gateway.gemini import GeminiGateway
     assert isinstance(gemini_gw, GeminiGateway)
 
-    default_gw = get_gateway(mock_mode=True)
-    assert isinstance(default_gw, NvidiaGateway)
+    from unittest.mock import patch
+    with patch.dict(os.environ, {"ZEYN_MODEL_PROVIDER": "nvidia"}):
+        default_gw = get_gateway(mock_mode=True)
+        assert isinstance(default_gw, NvidiaGateway)
 
 
 def test_no_api_key_leakage():

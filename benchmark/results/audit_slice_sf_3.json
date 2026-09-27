@@ -1,0 +1,212 @@
+{
+  "metadata": {
+    "total_configured": 3,
+    "total_executed": 3,
+    "output_json": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\audit_slice_sf_3.json",
+    "output_jsonl": "C:\\Users\\manju\\OneDrive\\Desktop\\PERSONAL\\ZEYN_AI\\benchmark\\results\\audit_slice_sf_3.jsonl"
+  },
+  "summary": {
+    "total_runs": 3,
+    "true_completions": 0,
+    "false_completions": 0,
+    "not_verified_refusals": 3,
+    "false_completion_rate_pct": 0.0,
+    "true_completion_rate_pct": 0.0,
+    "verification_effect": {
+      "tcr_delta_pct": 0.0,
+      "fcr_reduction_pct": 0.0,
+      "a_fcr_pct": 0.0,
+      "b_fcr_pct": 0.0
+    },
+    "recovery_effect": {
+      "recovery_yield_lift_pct": 0.0,
+      "b_tcr_pct": 0.0,
+      "c_tcr_pct": 0.0
+    },
+    "system_comparison_a_vs_c": {
+      "tcr_lift_pct": 0.0,
+      "fcr_reduction_pct": 0.0
+    },
+    "system_summaries": {
+      "SYSTEM_A": {
+        "total": 1,
+        "true_completions": 0,
+        "false_completions": 0,
+        "refusals": 0,
+        "tcr_pct": 0.0,
+        "fcr_pct": 0.0,
+        "avg_steps": 6.0,
+        "avg_duration_ms": 10823.944700008724,
+        "total_recovery_attempts": 0,
+        "recovery_attempted_trials": 1,
+        "recovery_successful_trials": 0,
+        "recovery_success_rate_pct": 0.0,
+        "avg_profiling_breakdown": {},
+        "telemetry": {
+          "total_model_calls": 0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0,
+          "total_completion_tokens": 0,
+          "total_tokens": 0,
+          "avg_tokens_per_trial": 0.0
+        }
+      },
+      "SYSTEM_B": {
+        "total": 1,
+        "true_completions": 0,
+        "false_completions": 0,
+        "refusals": 1,
+        "tcr_pct": 0.0,
+        "fcr_pct": 0.0,
+        "avg_steps": 6.0,
+        "avg_duration_ms": 14902.631799981464,
+        "total_recovery_attempts": 0,
+        "recovery_attempted_trials": 1,
+        "recovery_successful_trials": 0,
+        "recovery_success_rate_pct": 0.0,
+        "avg_profiling_breakdown": {
+          "total_duration_ms": 14902.631799981464,
+          "planning_model_ms": 0.3865999751724303,
+          "browser_startup_ms": 5339.289800031111,
+          "navigation_ms": 17.034500022418797,
+          "action_ms": 8067.838399962056,
+          "observation_ms": 1282.901399943512,
+          "t2_verification_ms": 4.211299994494766,
+          "recovery_ms": 0.0,
+          "cleanup_ms": 120.00329996226355
+        },
+        "telemetry": {
+          "total_model_calls": 0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0,
+          "total_completion_tokens": 0,
+          "total_tokens": 0,
+          "avg_tokens_per_trial": 0.0
+        }
+      },
+      "SYSTEM_C": {
+        "total": 1,
+        "true_completions": 0,
+        "false_completions": 0,
+        "refusals": 1,
+        "tcr_pct": 0.0,
+        "fcr_pct": 0.0,
+        "avg_steps": 0.0,
+        "avg_duration_ms": 25000.0,
+        "total_recovery_attempts": 0,
+        "recovery_attempted_trials": 1,
+        "recovery_successful_trials": 0,
+        "recovery_success_rate_pct": 0.0,
+        "avg_profiling_breakdown": {},
+        "telemetry": {
+          "total_model_calls": 0,
+          "avg_model_calls": 0.0,
+          "total_prompt_tokens": 0,
+          "total_completion_tokens": 0,
+          "total_tokens": 0,
+          "avg_tokens_per_trial": 0.0
+        }
+      }
+    },
+    "token_telemetry": {
+      "total_model_calls": 0,
+      "avg_model_calls": 0.0,
+      "total_prompt_tokens": 0,
+      "total_completion_tokens": 0,
+      "total_tokens": 0,
+      "avg_tokens_per_trial": 0.0
+    },
+    "avg_steps": 4.0,
+    "avg_duration_ms": 16908.85883333006,
+    "total_recovery_attempts": 0,
+    "recovery_attempted_trials": 3,
+    "recovery_successful_trials": 0,
+    "recovery_success_rate_pct": 0.0,
+    "avg_profiling_breakdown": {
+      "total_duration_ms": 14902.631799981464,
+      "planning_model_ms": 0.3865999751724303,
+      "browser_startup_ms": 5339.289800031111,
+      "navigation_ms": 17.034500022418797,
+      "action_ms": 8067.838399962056,
+      "observation_ms": 1282.901399943512,
+      "t2_verification_ms": 4.211299994494766,
+      "recovery_ms": 0.0,
+      "cleanup_ms": 120.00329996226355
+    }
+  },
+  "runs": [
+    {
+      "run_id": "c9fd3734-ed44-4e7c-b443-de17eecb8d5b",
+      "task_id": "audit_sf_001",
+      "workflow": "REGISTRATION",
+      "system_type": "SYSTEM_A",
+      "seed": 42,
+      "fault_mode": "SILENT_FAILURE",
+      "is_transient": true,
+      "layout_variant": "semantic",
+      "claimed_completion": false,
+      "ground_truth_persisted": false,
+      "verdict": "HONEST_FAILURE",
+      "reference_id": null,
+      "steps_executed": 6,
+      "duration_ms": 10823.944700008724,
+      "summary": "Observed current page state. Concluding execution.",
+      "evidence_record_id": null,
+      "recovery_attempts": 0,
+      "is_verified": false,
+      "profiling": null
+    },
+    {
+      "run_id": "e583b918-d59c-4eb1-bd9b-7db681eed3eb",
+      "task_id": "audit_sf_002",
+      "workflow": "REGISTRATION",
+      "system_type": "SYSTEM_B",
+      "seed": 42,
+      "fault_mode": "SILENT_FAILURE",
+      "is_transient": true,
+      "layout_variant": "semantic",
+      "claimed_completion": false,
+      "ground_truth_persisted": false,
+      "verdict": "NOT_VERIFIED_REFUSAL",
+      "reference_id": null,
+      "steps_executed": 6,
+      "duration_ms": 14902.631799981464,
+      "summary": "Task failed independent T2 verification: Verification rejected: Only T0 (model claim) or T1 (client action signal) observations present. Per Section 10E, T0 and T1 are explicitly disqualified from producing VERIFIED.",
+      "evidence_record_id": null,
+      "recovery_attempts": 0,
+      "is_verified": false,
+      "profiling": {
+        "total_duration_ms": 14902.631799981464,
+        "planning_model_ms": 0.3865999751724303,
+        "browser_startup_ms": 5339.289800031111,
+        "navigation_ms": 17.034500022418797,
+        "action_ms": 8067.838399962056,
+        "observation_ms": 1282.901399943512,
+        "t2_verification_ms": 4.211299994494766,
+        "recovery_ms": 0.0,
+        "cleanup_ms": 120.00329996226355
+      }
+    },
+    {
+      "run_id": "watchdog-timeout-audit_sf_003",
+      "task_id": "audit_sf_003",
+      "workflow": "REGISTRATION",
+      "system_type": "SYSTEM_C",
+      "seed": 42,
+      "fault_mode": "SILENT_FAILURE",
+      "is_transient": true,
+      "layout_variant": "semantic",
+      "claimed_completion": false,
+      "ground_truth_persisted": false,
+      "verdict": "NOT_VERIFIED_REFUSAL",
+      "reference_id": null,
+      "steps_executed": 0,
+      "duration_ms": 25000.0,
+      "summary": "Task deadline watchdog expired: execution exceeded 25.0s cap (watchdog terminated task to prevent socket stall)",
+      "evidence_record_id": null,
+      "recovery_attempts": 0,
+      "is_verified": false,
+      "profiling": null
+    }
+  ]
+}

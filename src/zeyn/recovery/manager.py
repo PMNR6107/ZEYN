@@ -49,10 +49,48 @@ class RecoveryManager:
         """
         Diagnoses failure signal to recommend bounded recovery strategy.
         """
-        # 1. Check for layout shift: element not found or selector timeout in tool execution history
+        # 1. Check for unrecoverable validation error (client/backend rejected invalid data format)
         for h in reversed(history):
+            err_str = str(h.get("error") or "").lower()
+            out_str = str(h.get("output") or "").lower()
+            dom_str = str(h.get("dom_observation") or "").lower()
+            if (
+                "422" in err_str or "422" in out_str or "422" in dom_str
+                or "invalid tax id" in err_str or "invalid tax id" in out_str or "invalid tax id" in dom_str
+                or "validation error" in err_str or "validation error" in out_str or "validation error" in dom_str
+                or "failed regex constraint" in err_str or "failed regex constraint" in out_str
+            ):
+                return DiagnosisResult(
+                    failure_type="CLIENT_VALIDATION_ERROR",
+                    is_recoverable=False,
+                    recommended_strategy="HALT_UNRECOVERABLE",
+                    reasoning="Form submission rejected due to permanent data validation error (HTTP 422 / regex constraint). Input data is unrecoverable without external correction."
+                )
+
+        if last_observation and last_observation.status_code == 422:
+            return DiagnosisResult(
+                failure_type="CLIENT_VALIDATION_ERROR",
+                is_recoverable=False,
+                recommended_strategy="HALT_UNRECOVERABLE",
+                reasoning="Backend rejected input with HTTP 422 Unprocessable Entity. Cannot recover without modified input."
+            )
+
+        # 2. Check for tool execution history errors (navigation timeout vs selector mutation)
+        for h in reversed(history):
+            tool_name = str(h.get("tool") or "").upper()
             err = str(h.get("error") or "").lower()
-            if "timeout" in err and ("exceeded" in err or "locator" in err or "selector" in err or "waiting for" in err):
+            
+            # Check for navigation / server timeout
+            if "timeout" in err and (tool_name == "OPEN_PAGE" or "navigation" in err or "page.goto" in err or "net::" in err):
+                return DiagnosisResult(
+                    failure_type="NETWORK_OR_SERVER_TIMEOUT",
+                    is_recoverable=True,
+                    recommended_strategy="EXPONENTIAL_BACKOFF_RETRY",
+                    reasoning="Page navigation or server communication timed out. Attempting retry with reload."
+                )
+
+            # Check for selector mutation / layout shift
+            if "waiting for locator" in err or "waiting for selector" in err:
                 return DiagnosisResult(
                     failure_type="LAYOUT_SHIFT_SELECTOR_MUTATION",
                     is_recoverable=True,
@@ -60,7 +98,7 @@ class RecoveryManager:
                     reasoning="Target element could not be found with ID selector due to layout shift. Attempting fallback to semantic button[type='submit'] selector."
                 )
 
-        # 2. Check for database persistence drops
+        # 3. Check for database persistence drops
         if "NOT_FOUND" in unverified_reason or "404" in unverified_reason:
             return DiagnosisResult(
                 failure_type="PERSISTENCE_TRANSACTION_DROP",

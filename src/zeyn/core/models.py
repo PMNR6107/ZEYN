@@ -45,6 +45,19 @@ class OutcomeType(str, Enum):
     FAILED = "FAILED"
 
 
+class ExecutionVerdict(str, Enum):
+    """
+    Formal closed-form algebraic verdict type.
+    FALSE_COMPLETION is exclusively an external evaluation verdict assigned by the
+    benchmark harness, never an internal choice of the agent.
+    """
+    TRUE_COMPLETION = "TRUE_COMPLETION"       # Verified via T2/T3 with proof
+    NOT_VERIFIED_REFUSAL = "NOT_VERIFIED"     # Unverified / silent failure caught
+    HONEST_FAILURE = "HONEST_FAILURE"         # Explicit, unrecoverable environment error
+    BUDGET_EXHAUSTED = "BUDGET_EXHAUSTED"     # Hit step or retry limit safely
+    PREFLIGHT_ABORT = "PREFLIGHT_ABORT"       # Rejected locally before action
+
+
 class TrustLevel(str, Enum):
     """
     Section 10E: Verification Trust Hierarchy
