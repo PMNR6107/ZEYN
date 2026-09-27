@@ -1,0 +1,1 @@
+import json; rows = [json.loads(l) for l in open('benchmark/results/benchmark_resilience_v3_seed42_20260927_100014.jsonl')]; bad = [(r['task_id'], r['system_type'], r['verdict']) for r in rows if r['workflow'] == 'REGISTRATION']; print(bad)
