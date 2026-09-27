@@ -1452,7 +1452,7 @@ if __name__ == "__main__":
     if args.run_all and args.seeds is None:
         target_seeds = [42, 100, 2026]
 
-    is_batch_mode = args.run_all or args.limit is not None or (args.live_model and args.task_id is None and args.system is None)
+    is_batch_mode = args.run_all or args.limit is not None or (args.task_id is None and args.system is None)
 
     # Route output path safely to prevent accidental overwriting
     if args.output is None:
