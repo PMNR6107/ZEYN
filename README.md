@@ -101,6 +101,25 @@ NVIDIA_API_KEY=your_nvidia_nim_key_here
 
 ---
 
+## Baseline Performance Profile (V0.1 Measured Baseline)
+
+Extracted directly from 450-trial mock and 150-trial live Gemini datasets via [`scratch/profile_baseline_latencies.py`](file:///scratch/profile_baseline_latencies.py). Complete report in [`benchmark/BASELINE_PERFORMANCE_PROFILE.md`](file:///benchmark/BASELINE_PERFORMANCE_PROFILE.md).
+
+| Metric | 450-Trial Mock Matrix | 150-Trial Live Gemini (seed 42) |
+|---|---|---|
+| **Mean Duration** | 4.46 s | 12.14 s |
+| **Median (P50)** | 2.69 s | 8.99 s |
+| **P90 Duration** | 8.61 s | 18.77 s |
+| **P95 Duration** | 15.20 s | 28.59 s |
+| **Max Duration** | 18.26 s | 48.16 s |
+| **T2 Verification Overhead** | **36.6 ms** (1.0% total time) | **48.5 ms** (0.5% total time) |
+| **Browser Startup Overhead** | **2,216.9 ms** (60.6% total time) | **2,158.6 ms** (21.2% total time) |
+| **Model Planning (LLM)** | 0.7 ms (mock) | **6,313.2 ms** (62.0% total time) |
+
+> **Key Rule**: Verification overhead is negligible (~36–48 ms). Do not optimize away verification to make TaskPilot faster. Optimization in V0.2/V0.3 focuses on browser context reuse and prompt/action efficiency.
+
+---
+
 ## Project Structure
 
 ```
