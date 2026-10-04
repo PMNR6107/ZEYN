@@ -135,3 +135,25 @@ class EvidenceRecord(Base):
 
     task = relationship("Task", back_populates="evidence_records")
     observation = relationship("Observation", back_populates="evidence")
+
+
+class OAuthCredentialRecord(Base):
+    """
+    Stores authorized OAuth 2.0 access & refresh tokens for passwordless integrations.
+    Supports Google Workspace (Gmail, Calendar, Drive).
+    """
+    __tablename__ = "zeyn_oauth_credentials"
+
+    credential_id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_email = Column(String(255), unique=True, index=True, nullable=False)
+    provider = Column(String(64), default="google", nullable=False)
+    access_token = Column(Text, nullable=False)
+    refresh_token = Column(Text, nullable=True)
+    token_uri = Column(String(255), default="https://oauth2.googleapis.com/token", nullable=False)
+    client_id = Column(String(255), nullable=True)
+    client_secret = Column(String(255), nullable=True)
+    scopes = Column(JSON, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+

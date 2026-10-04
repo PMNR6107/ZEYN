@@ -1,0 +1,2 @@
+transaction_id,amount,status,timestamp
+TX-1001,4500.00,SETTLED,2026-10-01T12:00:00Z

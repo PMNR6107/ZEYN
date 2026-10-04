@@ -73,7 +73,14 @@ class GoalContractCompiler:
             allowed_tools=["OPEN_PAGE", "READ_DOM", "TYPE", "CLICK", "STATUS_LOOKUP"],
             forbidden_actions=["delete_application", "modify_system_settings"],
             success_conditions=[success_condition],
-            evidence_requirements=[evidence_requirement]
+            evidence_requirements=[evidence_requirement],
+            workflow="VENDOR_REGISTRATION",
+            parameters={
+                "company_name": company_name,
+                "tax_id": tax_id,
+                "email": email,
+                "service_tier": service_tier
+            }
         )
 
         contract.validate_contract()
@@ -129,7 +136,13 @@ class GoalContractCompiler:
             allowed_tools=["OPEN_PAGE", "READ_DOM", "TYPE", "CLICK", "STATUS_LOOKUP"],
             forbidden_actions=["modify_system_settings"],
             success_conditions=[success_condition],
-            evidence_requirements=[evidence_requirement]
+            evidence_requirements=[evidence_requirement],
+            workflow="VENDOR_CANCELLATION",
+            parameters={
+                "reference_id": reference_id,
+                "reason": reason,
+                "ack_revocation": True
+            }
         )
 
         contract.validate_contract()
@@ -194,7 +207,15 @@ class GoalContractCompiler:
             allowed_tools=["OPEN_PAGE", "READ_DOM", "TYPE", "CLICK", "STATUS_LOOKUP"],
             forbidden_actions=["delete_application", "modify_system_settings"],
             success_conditions=[success_condition],
-            evidence_requirements=[evidence_requirement]
+            evidence_requirements=[evidence_requirement],
+            workflow="EMPLOYEE_PROFILE_UPDATE",
+            parameters={
+                "employee_id": employee_id,
+                "department": department,
+                "effective_date": effective_date,
+                "manager_email": manager_email,
+                "notes": notes or ""
+            }
         )
 
         contract.validate_contract()

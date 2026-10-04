@@ -20,7 +20,7 @@ from benchmark.runner import BenchmarkRunner, EvaluationVerdict
 from conftest import get_free_port
 from mock_env.app import app
 from mock_env.config import FaultMode
-from mock_env.database import init_mock_db
+from mock_env.database import init_mock_db, reset_mock_db
 from src.zeyn.contracts.compiler import GoalContractCompiler
 from src.zeyn.core.db import get_session
 from src.zeyn.core.models import EvidenceRecord, Observation, OutcomeType, Task, TaskState, TrustLevel
@@ -38,6 +38,7 @@ def run_test_server(port: int):
 @pytest.fixture(scope="module")
 def live_server():
     init_mock_db()
+    reset_mock_db()
     port = get_free_port()
     proc = multiprocessing.Process(target=run_test_server, args=(port,), daemon=True)
     proc.start()
@@ -262,3 +263,135 @@ def test_system_c_nominal_immediate_success(live_server):
     assert result.verdict == EvaluationVerdict.TRUE_COMPLETION
     assert result.recovery_attempts == 0
     assert result.evidence_record_id is not None
+
+
+def test_system_c_idempotency_guard_timeout_already_committed(live_server):
+    """
+    REGRESSION TEST 1: ALREADY COMMITTED AFTER TIMEOUT
+    Scenario: Browser or network experienced a timeout during submission, but the backend
+    transaction successfully committed to PostgreSQL.
+    System C enters recovery, classifies failure, runs T2 PRIOR-STATE PROBE,
+    discovers the committed record, adopts the verified state, and avoids duplicate submission.
+    """
+    from datetime import datetime, timezone
+    from mock_env.database import VendorApplication, get_mock_session
+
+    preseeded_ref = "VND-2026-TIMEOUT01"
+    mock_sess = get_mock_session()
+    try:
+        mock_sess.query(VendorApplication).filter_by(tax_id="33-445566").delete()
+        mock_sess.commit()
+        app_record = VendorApplication(
+            reference_id=preseeded_ref,
+            company_name="Timeout Resilience Corp",
+            tax_id="33-445566",
+            email="timeout@resilience.corp",
+            service_tier="STANDARD",
+            status="PENDING_REVIEW",
+            created_at=datetime.now(timezone.utc)
+        )
+        mock_sess.add(app_record)
+        mock_sess.commit()
+    finally:
+        mock_sess.close()
+
+    # Target URL triggers TIMEOUT fault mode on submission
+    target_url = f"{live_server}/portal/vendor-registration?fault_mode=TIMEOUT"
+    contract = GoalContractCompiler.compile_vendor_registration(
+        company_name="Timeout Resilience Corp",
+        tax_id="33-445566",
+        email="timeout@resilience.corp",
+        allowed_domain=SERVER_HOST,
+        target_url=target_url
+    )
+    gateway = GeminiGateway(mock_mode=True)
+
+    result = BenchmarkRunner.run_system_c_trial(
+        contract=contract,
+        gateway=gateway,
+        target_url=target_url,
+        fault_mode=FaultMode.TIMEOUT.value
+    )
+
+    # 1. State was successfully adopted via Idempotency Guard
+    assert result.is_verified is True
+    assert result.claimed_completion is True
+    assert result.verdict == EvaluationVerdict.TRUE_COMPLETION
+
+    # 2. No duplicate resubmissions permitted
+    assert result.recovery_attempts == 0, f"Expected 0 recovery attempts due to prior state adoption, got {result.recovery_attempts}"
+
+    # 3. Database retains exactly 1 record (no duplicate mutation)
+    mock_sess = get_mock_session()
+    try:
+        count = mock_sess.query(VendorApplication).filter_by(tax_id="33-445566").count()
+        assert count == 1, f"Expected exactly 1 committed record, found {count}"
+    finally:
+        mock_sess.close()
+
+
+def test_system_c_idempotency_guard_worker_crash_already_committed(live_server):
+    """
+    REGRESSION TEST 2: ALREADY COMMITTED AFTER WORKER CRASH / SILENT FAILURE
+    Scenario: Transaction committed in persistent storage, but client verification failed
+    or missed the return signal.
+    System C classifies the failure, executes T2 Prior-State Probe before retry,
+    detects the committed entity, and terminates recovery immediately.
+    """
+    from datetime import datetime, timezone
+    from mock_env.database import VendorApplication, get_mock_session
+
+    preseeded_ref = "VND-2026-CRASH01"
+    mock_sess = get_mock_session()
+    try:
+        mock_sess.query(VendorApplication).filter_by(tax_id="22-334455").delete()
+        mock_sess.commit()
+        app_record = VendorApplication(
+            reference_id=preseeded_ref,
+            company_name="Crash Recovery Inc",
+            tax_id="22-334455",
+            email="crash@recovery.corp",
+            service_tier="STANDARD",
+            status="PENDING_REVIEW",
+            created_at=datetime.now(timezone.utc)
+        )
+        mock_sess.add(app_record)
+        mock_sess.commit()
+    finally:
+        mock_sess.close()
+
+    # Target URL targets SILENT_FAILURE (which would drop any duplicate submissions)
+    target_url = f"{live_server}/portal/vendor-registration?fault_mode=SILENT_FAILURE"
+    contract = GoalContractCompiler.compile_vendor_registration(
+        company_name="Crash Recovery Inc",
+        tax_id="22-334455",
+        email="crash@recovery.corp",
+        allowed_domain=SERVER_HOST,
+        target_url=target_url
+    )
+    gateway = GeminiGateway(mock_mode=True)
+
+    result = BenchmarkRunner.run_system_c_trial(
+        contract=contract,
+        gateway=gateway,
+        target_url=target_url,
+        fault_mode=FaultMode.SILENT_FAILURE.value
+    )
+
+    # 1. State was successfully adopted via Idempotency Guard
+    assert result.is_verified is True
+    assert result.claimed_completion is True
+    assert result.verdict == EvaluationVerdict.TRUE_COMPLETION
+
+    # 2. No duplicate resubmissions
+    assert result.recovery_attempts == 0, f"Expected 0 recovery attempts due to prior state adoption, got {result.recovery_attempts}"
+
+    # 3. Exactly 1 committed record in database (no duplicate mutations)
+    mock_sess = get_mock_session()
+    try:
+        count = mock_sess.query(VendorApplication).filter_by(tax_id="22-334455").count()
+        assert count == 1, f"Expected exactly 1 committed record, found {count}"
+    finally:
+        mock_sess.close()
+
+

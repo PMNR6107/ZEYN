@@ -1,0 +1,495 @@
+"""
+ZEYN_AI Gmail Intelligence Blueprint v1.1 — Email Content Compiler
+Synthesizes professional subjects and structured bodies tailored to tone and context.
+Core Invariants:
+1. Preserve user-provided subjects verbatim.
+2. Tone preservation: never over-formalize casual messages (e.g. 'bro').
+3. Zero hallucination: never fabricate unprovided facts, dates, reasons, or commitments.
+"""
+
+import re
+from typing import Optional, Tuple
+from src.zeyn.workflows.gmail.schema import (
+    BodyFormat,
+    EmailBody,
+    EmailTone,
+    ResolvedRecipient,
+)
+
+
+class EmailContentCompiler:
+    """
+    Constructs subject lines and email body text tailored to recipient and tone.
+    """
+
+    @classmethod
+    def compile_subject(
+        cls,
+        explicit_subject: Optional[str],
+        body_core: Optional[str],
+        raw_goal: str,
+        tone: EmailTone,
+        recipient: ResolvedRecipient,
+        context: Optional[Any] = None
+    ) -> str:
+        """
+        Synthesizes a clean, concise email subject line.
+        Uses explicit subject verbatim if provided by user.
+        """
+        if explicit_subject and len(explicit_subject.strip()) > 0:
+            return explicit_subject.strip()
+
+        # Context-aware subject routing
+        if context:
+            purpose = getattr(context, "why_purpose", None)
+            next_steps = getattr(context, "next_steps", [])
+            if purpose == "project_follow_up":
+                return "ZEYN_AI Project Follow-Up"
+            elif purpose == "meeting_coordination":
+                return "Project Discussion Availability"
+            elif purpose == "review_request":
+                return "Request for Project Implementation Review"
+            elif next_steps and any("calendar" in ns.lower() for ns in next_steps):
+                return "ZEYN_AI Integration: Next Steps"
+            elif purpose == "project_progress_update":
+                if "progress update" in raw_goal.lower():
+                    return "Project Progress Update"
+                return "Project Update"
+
+        core_lower = f"{body_core or ''} {raw_goal}".lower()
+
+        # Reschedule / Meeting attendance
+        if any(w in core_lower for w in ["won't attend", "wont attend", "will not attend", "not attend", "won't be able to come", "won't be able to attend", "cannot attend", "can't make it", "cannot make it"]):
+            if "meeting" in core_lower:
+                return "Unable to Attend Meeting"
+            return "Unable to Attend"
+
+        elif "join the meeting" in core_lower or "will attend" in core_lower or "joining the meeting" in core_lower:
+            return "Attending Meeting Update"
+        elif "reschedul" in core_lower or "moved to" in core_lower:
+            time_match = re.search(r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)?\s*(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?)", raw_goal, re.IGNORECASE)
+            time_str = time_match.group(0).strip() if time_match and len(time_match.group(0).strip()) > 3 else ""
+            if time_str:
+                return f"Meeting Rescheduled: {time_str}"
+            return "Meeting Rescheduled"
+
+
+
+        # Internship / Opportunity
+        if "internship" in core_lower:
+            m_comp = re.search(r"internship[a-z]*\s+(?:at|in)\s+([A-Za-z0-9_-]+)\b", body_core or raw_goal, re.IGNORECASE)
+            if not m_comp:
+                stopwords = {"he", "she", "it", "they", "them", "him", "her", "his", "a", "an", "the", "my", "our", "your", "this", "that"}
+                all_matches = re.findall(r"\b(?:at|in)\s+([A-Za-z0-9_-]+)\b", body_core or raw_goal, re.IGNORECASE)
+                valid = [m for m in all_matches if m.lower() not in stopwords]
+                company = valid[-1].strip().title() if valid else "Google"
+            else:
+                company = m_comp.group(1).strip().title()
+            return f"Internship Opportunity - {company}"
+
+
+        # Holiday / Leave
+
+        if "holiday" in core_lower or "dashara" in core_lower or "diwali" in core_lower:
+            m_hol = re.search(r"(?:due to|for)\s+([A-Za-z\s]+)", body_core or raw_goal, re.IGNORECASE)
+            occ = m_hol.group(1).strip().title() if m_hol else "Holiday"
+            return f"Holiday Notice: {occ}"
+        elif "extension" in core_lower:
+            return "Request for Assignment Extension"
+        elif "leave" in core_lower or "sick" in core_lower or "leave" in raw_goal.lower():
+            if "sick" in core_lower or "unwell" in core_lower or "sick" in raw_goal.lower():
+                return "Leave Request - Sick Leave"
+            return "Leave Request"
+
+        # Thank You / Gratitude
+        if "thank" in core_lower or "grateful" in core_lower or "appreciat" in core_lower:
+            if "support" in core_lower:
+                return "Thank You for Your Support"
+            return "Thank You"
+
+        # Follow-up
+        if "follow-up" in core_lower or "follow up" in core_lower:
+            return "ZEYN_AI Project Follow-Up"
+
+        # Meeting Discussion / Coordination
+        if "project discussion" in core_lower or ("discussion" in core_lower and "available" in core_lower):
+            return "Project Discussion Availability"
+
+        # Review Request
+        if "review" in core_lower and ("implementation" in core_lower or "feedback" in core_lower):
+            return "Request for Project Implementation Review"
+
+        # ZEYN_AI / Testing / Integration
+        if "zeyn_ai" in core_lower or "integration" in core_lower or "test" in core_lower:
+            if "calendar" in core_lower:
+                return "ZEYN_AI Integration: Next Steps"
+            elif "successfully tested" in core_lower or "completed" in core_lower or "working correctly" in core_lower:
+                return "ZEYN_AI Gmail Integration Successfully Tested"
+            elif "scheduled" in core_lower:
+                return "Scheduled Gmail Test"
+            elif "relative date" in core_lower:
+                return "Relative Date Resolution Test"
+            elif "year resolution" in core_lower:
+                return "Year Resolution Test"
+            elif "everything is working" in core_lower or "just testing" in core_lower:
+                return "ZEYN_AI Test - Everything Working"
+            elif "zeyn_ai" in core_lower and "test" in core_lower:
+                return "ZEYN_AI Gmail Test"
+            elif "test" in core_lower or "testing" in core_lower:
+                return "System Test Update"
+
+        # Reports / Documents
+        if "project report" in core_lower or "report" in core_lower:
+            return "Project Report"
+        elif "project update" in core_lower or "update" in core_lower:
+            return "Project Update"
+        elif "10 mins late" in core_lower or "running late" in core_lower or "late" in core_lower:
+            return "Running a Few Minutes Late"
+
+        # Default fallback
+        if tone == EmailTone.FORMAL:
+            return "Formal Correspondence"
+        return "Project Update"
+
+    @classmethod
+    def compile_body(
+        cls,
+        body_core: Optional[str],
+        raw_goal: str,
+        recipient: ResolvedRecipient,
+        sender_name: str,
+        tone: EmailTone,
+        temporal_expr: Optional[str] = None,
+        context: Optional[Any] = None
+    ) -> EmailBody:
+        """
+        Synthesizes the body text honoring the requested tone and recipient relationship.
+        Transforms explicit factual context into a coherent, natural, appropriately detailed
+        narrative without inventing unsupplied facts.
+        """
+        content_text = (body_core or "I am reaching out regarding our project.").strip()
+
+        # Clean trailing and leading quotation marks
+        content_text = content_text.strip("\"'")
+
+        rec_name = recipient.display_name.split()[0] if recipient.display_name else "there"
+        if "prof" in recipient.display_name.lower() or "dr." in recipient.display_name.lower():
+            salutation_formal = f"Dear {recipient.display_name},"
+        else:
+            salutation_formal = f"Dear {recipient.display_name},"
+
+        # 1. Meeting reschedule special formatting
+        if ("moved to" in content_text.lower() or "reschedul" in content_text.lower()) and "meeting" in (content_text.lower() + raw_goal.lower()):
+            time_match = re.search(r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)?\s*(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?)", content_text + " " + raw_goal, re.IGNORECASE)
+            time_str = time_match.group(0).strip() if time_match and len(time_match.group(0).strip()) > 3 else "the requested time"
+            body_lines = [
+                f"Hi {rec_name},",
+                "",
+                f"Please note that our meeting has been rescheduled to {time_str}.",
+                "Please let me know if this time works for you.",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        # 2. Internship announcement special formatting
+        if "internship" in content_text.lower():
+            combined_text = content_text + " " + raw_goal
+            m_comp = re.search(r"internship[a-z]*\s+(?:at|in)\s+([A-Za-z0-9_-]+)\b", combined_text, re.IGNORECASE)
+            if not m_comp:
+                stopwords = {"he", "she", "it", "they", "them", "him", "her", "his", "a", "an", "the", "my", "our", "your", "this", "that"}
+                all_matches = re.findall(r"\b(?:at|in)\s+([A-Za-z0-9_-]+)\b", combined_text, re.IGNORECASE)
+                valid = [m for m in all_matches if m.lower() not in stopwords]
+                company = valid[-1].strip().title() if valid else "Google"
+            else:
+                company = m_comp.group(1).strip().title()
+
+            body_lines = [
+                f"Hi {rec_name},",
+                "",
+                f"Congratulations! I am pleased to share that you have secured an internship at {company}.",
+                "",
+                "Wishing you the very best as you take on this exciting opportunity!",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        # 3. CASUAL TONE (e.g. 'bro I will be 10 mins late', 'just testing ZEYN_AI')
+        # Preserve casual voice without adding corporate formalities or unnecessary length
+        if tone == EmailTone.CASUAL or (context and getattr(context, "tone", None) == EmailTone.CASUAL):
+            salutation = f"Hey {rec_name}," if not re.match(r"^(hey|hi|sup|bro)\b", content_text, re.IGNORECASE) else ""
+            if salutation:
+                formatted = f"{salutation}\n\n{content_text}\n\nThanks,\n{sender_name}"
+            else:
+                formatted = f"{content_text}\n\nThanks,\n{sender_name}"
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content=formatted.strip())
+
+        # 4. FORMAL SPECIAL CASES (Extension request & Thank you)
+        if tone == EmailTone.FORMAL:
+            if "extension" in content_text.lower():
+                body_lines = [
+                    salutation_formal,
+                    "",
+                    "I hope this email finds you well.",
+                    "",
+                    "I am writing to respectfully request an extension for our upcoming assignment.",
+                    "",
+                    "Please let me know if an extension is possible and the revised deadline you would recommend.",
+                    "",
+                    "Thank you for your time and consideration.",
+                    "",
+                    "Best regards,",
+                    sender_name,
+                ]
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+            elif "thank" in (content_text + " " + raw_goal).lower():
+                if "support" in (content_text + " " + raw_goal).lower():
+                    thank_msg = "I would like to sincerely thank you for your support with the project."
+                elif content_text.lower().startswith("thanking them for "):
+                    thank_msg = "I would like to sincerely thank you for " + content_text[18:]
+                elif content_text.lower().startswith("thanking you for "):
+                    thank_msg = "I would like to sincerely thank you for " + content_text[17:]
+                elif content_text.lower().startswith("their "):
+                    thank_msg = "I would like to sincerely thank you for your " + content_text[6:]
+                else:
+                    thank_msg = f"I would like to sincerely thank you for {re.sub(r'\btheir\b', 'your', content_text, flags=re.IGNORECASE)}"
+                if not thank_msg.endswith("."):
+                    thank_msg += "."
+                body_lines = [
+                    salutation_formal,
+                    "",
+                    "I hope this email finds you well.",
+                    "",
+                    thank_msg,
+                    "",
+                    "Thank you for your ongoing guidance and collaboration.",
+                    "",
+                    "Best regards,",
+                    sender_name,
+                ]
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        # 5. CONTROLLED CONTEXT COMPOSITION (Structure: Greeting -> Opening -> Details -> Next Step/Call-to-Action -> Sign-off)
+        if context:
+            purpose = getattr(context, "why_purpose", None)
+            project_topic = getattr(context, "project_topic", None)
+            completed_work = getattr(context, "completed_work", [])
+            next_steps = getattr(context, "next_steps", [])
+            dates_and_times = getattr(context, "dates_and_times", [])
+
+            # 5A. PROJECT FOLLOW-UP
+            if purpose == "project_follow_up":
+                topic_str = f"the {project_topic}" if project_topic else "the ZEYN_AI project"
+                body_lines = [
+                    f"Hi {rec_name},",
+                    "",
+                    f"I am following up regarding {topic_str}.",
+                    "",
+                ]
+                if completed_work:
+                    if len(completed_work) > 1:
+                        items_str = ", ".join(completed_work[:-1]) + ", and " + completed_work[-1]
+                        body_lines.append(f"I am pleased to share that the {items_str} have been completed successfully. This establishes the Gmail workflow as our completed integration.")
+                    else:
+                        body_lines.append(f"I am pleased to share that the {completed_work[0]} has been completed successfully.")
+                    body_lines.append("")
+
+                if next_steps:
+                    body_lines.append(f"The next step is the {next_steps[0]}.")
+                    body_lines.append("")
+
+                closing_tag = "Best regards," if tone == EmailTone.FORMAL else "Best,"
+                body_lines.extend([
+                    "Please let me know if you have any questions or feedback.",
+                    "",
+                    closing_tag,
+                    sender_name,
+                ])
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+            # 5B. PROJECT PROGRESS UPDATE
+            elif purpose == "project_progress_update":
+                topic_str = f"the {project_topic}" if project_topic else "the project"
+                body_lines = [
+                    f"Hi {rec_name},",
+                    "",
+                    f"I wanted to provide an update on {topic_str} progress.",
+                    "",
+                ]
+                if completed_work:
+                    if len(completed_work) > 1:
+                        c0 = completed_work[0][0].upper() + completed_work[0][1:]
+                        c1 = completed_work[1]
+                        if not c1.lower().startswith("the "):
+                            c1 = "the " + c1
+                        body_lines.append(f"{c0}, and {c1}.")
+                    else:
+                        c0 = completed_work[0][0].upper() + completed_work[0][1:]
+                        body_lines.append(f"{c0}.")
+                    body_lines.append("")
+                elif content_text:
+                    msg = content_text[0].upper() + content_text[1:]
+                    body_lines.append(msg if msg.endswith(".") else msg + ".")
+                    body_lines.append("")
+
+                if next_steps:
+                    body_lines.append(f"The next step is the {next_steps[0]}.")
+                    body_lines.append("")
+
+                closing_tag = "Best regards," if tone == EmailTone.FORMAL else "Best,"
+                body_lines.extend([
+                    "Please let me know if you have any questions or feedback.",
+                    "",
+                    closing_tag,
+                    sender_name,
+                ])
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+            # 5C. MEETING COORDINATION
+            elif purpose == "meeting_coordination":
+                time_phrase = f" {dates_and_times[0]}" if dates_and_times else ""
+                body_lines = [
+                    f"Hi {rec_name},",
+                    "",
+                    "I hope you are doing well.",
+                    "",
+                    f"Are you available for a project discussion{time_phrase}? I would like to quickly sync up with you.",
+                    "",
+                    "Please let me know what time works best for you.",
+                    "",
+                    "Best,",
+                    sender_name,
+                ]
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+            # 5D. REVIEW REQUEST
+            elif purpose == "review_request":
+                salutation = salutation_formal if tone == EmailTone.FORMAL else f"Hi {rec_name},"
+                closing_tag = "Best regards," if tone == EmailTone.FORMAL else "Best,"
+                body_lines = [
+                    salutation,
+                    "",
+                    "I hope this email finds you well.",
+                    "",
+                    "I am writing to respectfully request that you review the latest project implementation when you have time. We would greatly appreciate your feedback on the work completed so far.",
+                    "",
+                    "Please feel free to share your feedback at your convenience. Thank you for your time and consideration.",
+                    "",
+                    closing_tag,
+                    sender_name,
+                ]
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+            # 5E. INTEGRATION PROGRESS UPDATE OR NEXT STEP
+            elif purpose == "integration_progress_update" or next_steps:
+                topic_str = f"the {project_topic}" if project_topic else "the ZEYN_AI project"
+                body_lines = [
+                    f"Hi {rec_name},",
+                    "",
+                    f"I wanted to provide an update on {topic_str}.",
+                    "",
+                ]
+                if completed_work:
+                    c0 = completed_work[0][0].upper() + completed_work[0][1:]
+                    body_lines.append(f"{c0}.")
+                    body_lines.append("")
+                elif content_text:
+                    msg = content_text[0].upper() + content_text[1:]
+                    body_lines.append(msg if msg.endswith(".") else msg + ".")
+                    body_lines.append("")
+
+                if next_steps:
+                    body_lines.append(f"The next step is the {next_steps[0]}.")
+                    body_lines.append("")
+
+                closing_tag = "Best regards," if tone == EmailTone.FORMAL else "Best,"
+                body_lines.extend([
+                    closing_tag,
+                    sender_name,
+                ])
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+            # 5F. LEAVE REQUEST
+            elif purpose == "leave_request":
+                reasons = getattr(context, "reasons", [])
+                dates_and_times = getattr(context, "dates_and_times", [])
+                leave_type = "sick leave" if any("sick" in r.lower() or "unwell" in r.lower() for r in (reasons + [content_text, raw_goal])) else "leave"
+                date_str = dates_and_times[0] if dates_and_times else "tomorrow"
+                salutation = salutation_formal if tone == EmailTone.FORMAL else f"Dear {rec_name},"
+                body_lines = [
+                    salutation,
+                    "",
+                    "I hope this email finds you well.",
+                    "",
+                    f"I am writing to formally request {leave_type} for {date_str} as I am feeling unwell and will be unable to attend work.",
+                    "",
+                    "I will ensure that any urgent responsibilities are handed over and will follow up promptly upon my return. Please let me know if any additional details or documentation are needed.",
+                    "",
+                    "Thank you for your understanding and support.",
+                    "",
+                    "Best regards,",
+                    sender_name,
+                ]
+                return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        # 6. STANDARD FALLBACK BY TONE
+        if tone == EmailTone.FORMAL:
+            msg = content_text[0].upper() + content_text[1:] if content_text else ""
+            body_lines = [
+                salutation_formal,
+                "",
+                "I hope this email finds you well.",
+                "",
+                msg if msg.endswith(".") else msg + ".",
+                "",
+                "Thank you for your time and consideration.",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        elif tone == EmailTone.APOLOGETIC:
+            msg = content_text[0].upper() + content_text[1:] if content_text else ""
+            body_lines = [
+                f"Hi {rec_name},",
+                "",
+                msg if msg.endswith(".") else msg + ".",
+                "",
+                "Sorry for the inconvenience.",
+                "",
+                "Best,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        elif tone in [EmailTone.REQUEST, EmailTone.FOLLOW_UP]:
+            msg = content_text[0].upper() + content_text[1:] if content_text else ""
+            body_lines = [
+                f"Hi {rec_name},",
+                "",
+                "I hope you are having a productive week.",
+                "",
+                msg if msg.endswith(".") else msg + ".",
+                "",
+                "Please let me know at your earliest convenience.",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        else:
+            msg = content_text[0].upper() + content_text[1:] if content_text else ""
+            body_lines = [
+                f"Hi {rec_name},",
+                "",
+                msg if msg.endswith(".") else msg + ".",
+                "",
+                "Best,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))

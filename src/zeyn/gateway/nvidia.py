@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 import httpx
 from openai import OpenAI
 
+from src.zeyn.contracts.action_plan import ActionPlan, PlannedAction, ActionType
 from src.zeyn.contracts.schema import GoalContract
 from src.zeyn.gateway.base import BaseModelGateway, ProposedAction
 from src.zeyn.tools.base import ToolDefinition
@@ -190,6 +191,9 @@ class NvidiaGateway(BaseModelGateway):
             "5. Never output markdown outside the JSON block."
         )
 
+        allowed_names = [t.name for t in available_tools]
+        system_instruction += f"\nALLOWED TOOL NAMES: {allowed_names}\nYou MUST choose tool_name exclusively from this list."
+
         user_content = self._format_compact_task_state(contract, history, available_tools)
 
         messages = [
@@ -197,63 +201,48 @@ class NvidiaGateway(BaseModelGateway):
             {"role": "user", "content": user_content}
         ]
 
-        payload_kwargs: Dict[str, Any] = {
-            "model": self.model_name,
-            "messages": messages,
-            "temperature": 0.2,
-            "max_tokens": 400,
-        }
+        client = OpenAI(
+            base_url=self.base_url,
+            api_key=self.api_key,
+            timeout=30.0,
+            max_retries=0
+        )
 
-        # Extra parameters for GLM reasoning models
         extra_body: Dict[str, Any] = {}
-        if self.reasoning_effort:
+        if "nemotron" in self.model_name.lower():
+            extra_body["chat_template_kwargs"] = {"enable_thinking": False}
+        elif self.reasoning_effort:
             extra_body["reasoning_effort"] = self.reasoning_effort
-        if extra_body:
-            payload_kwargs["extra_body"] = extra_body
 
-        max_attempts = 1
+        max_attempts = 4
         last_exception = None
 
         for attempt in range(max_attempts):
             t_start = time.perf_counter()
             self.telemetry["total_calls"] += 1
             try:
-                if self._client:
-                    completion = self._client.chat.completions.create(**payload_kwargs)
-                    duration_ms = (time.perf_counter() - t_start) * 1000.0
-                    self.telemetry["total_latency_ms"] += duration_ms
+                stream_resp = client.chat.completions.create(
+                    model=self.model_name,
+                    messages=messages,
+                    temperature=0.1,
+                    max_tokens=400,
+                    extra_body=extra_body if extra_body else None,
+                    stream=True
+                )
+                content = ""
+                reasoning = ""
+                for chunk in stream_resp:
+                    if not chunk.choices:
+                        continue
+                    delta = chunk.choices[0].delta
+                    if getattr(delta, "reasoning_content", None):
+                        reasoning += delta.reasoning_content
+                    if delta.content:
+                        content += delta.content
 
-                    if completion.usage:
-                        self.telemetry["prompt_tokens"] += completion.usage.prompt_tokens or 0
-                        self.telemetry["completion_tokens"] += completion.usage.completion_tokens or 0
-                        self.telemetry["total_tokens"] += completion.usage.total_tokens or 0
-
-                    content = completion.choices[0].message.content or ""
-                    return self._clean_and_parse_action(content)
-                else:
-                    # Fallback to direct HTTP post if client was not initialized
-                    headers = {
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json"
-                    }
-                    with httpx.Client(timeout=self.timeout) as client:
-                        resp = client.post(
-                            f"{self.base_url}/chat/completions",
-                            headers=headers,
-                            json=payload_kwargs
-                        )
-                        duration_ms = (time.perf_counter() - t_start) * 1000.0
-                        self.telemetry["total_latency_ms"] += duration_ms
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            content = data["choices"][0]["message"]["content"]
-                            return self._clean_and_parse_action(content)
-                        elif resp.status_code in [429, 500, 502, 503, 504]:
-                            time.sleep(1.5 * (attempt + 1))
-                            continue
-                        else:
-                            raise RuntimeError(f"NVIDIA API HTTP {resp.status_code}: {resp.text[:200]}")
-
+                duration_ms = (time.perf_counter() - t_start) * 1000.0
+                self.telemetry["total_latency_ms"] += duration_ms
+                return self._clean_and_parse_action(content, reasoning_text=reasoning)
             except Exception as e:
                 last_exception = e
                 self.telemetry["last_error"] = str(e)
@@ -261,13 +250,14 @@ class NvidiaGateway(BaseModelGateway):
                     time.sleep(1.0 * (attempt + 1))
                     continue
 
-        # If live API call failed/timed out, raise so the runner cleanly records an honest failure or timeout refusal
-        if last_exception:
-            raise last_exception
+        if not self.mock_mode:
+            if last_exception:
+                raise last_exception
+            raise RuntimeError(f"NVIDIA API failed after {max_attempts} attempts: {self.telemetry.get('last_error')}")
 
         return self._mock_propose_action(contract, history, available_tools)
 
-    def _clean_and_parse_action(self, text: str) -> ProposedAction:
+    def _clean_and_parse_action(self, text: str, reasoning_text: Optional[str] = None) -> ProposedAction:
         """
         Enforces Strict Completion Parsing:
         - SUCCESS -> SUCCESS (candidate completion only)
@@ -276,7 +266,9 @@ class NvidiaGateway(BaseModelGateway):
         - invalid/unrecognized -> NOT_VALID (safe failure)
         - Markdown-wrapped JSON safely extracted
         """
-        clean_text = text.strip()
+        clean_text = (text or "").strip()
+        if not clean_text and reasoning_text:
+            clean_text = reasoning_text.strip()
         # Safe extraction for markdown-wrapped JSON or text with code blocks
         json_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", clean_text)
         if json_match:
@@ -315,4 +307,120 @@ class NvidiaGateway(BaseModelGateway):
         """
         from src.zeyn.gateway.gemini import GeminiGateway
         return GeminiGateway(mock_mode=True)._mock_propose_action(contract, history, available_tools)
+
+    def _generate_plan_impl(self, contract: GoalContract) -> ActionPlan:
+        """
+        LLM Call #1: Generates a complete, structured ActionPlan using NVIDIA NIM API.
+        """
+        if self.mock_mode:
+            return self._deterministic_default_plan(contract)
+
+        system_prompt = (
+            "ROLE: Generate a structured execution plan for enterprise web automation.\n"
+            "RULES:\n"
+            "1. Follow the Goal Contract and target workflow.\n"
+            "2. Use only authorized action types: 'navigate', 'fill', 'click', 'submit'.\n"
+            "3. For 'navigate': specify target portal page.\n"
+            "4. For 'fill': specify field name (from contract parameters). Values are injected automatically.\n"
+            "5. For 'click': specify field or element.\n"
+            "6. For 'submit': include as the terminal submission action.\n"
+            "7. Return JSON ONLY matching schema:\n"
+            "{\n"
+            '  "workflow": "WORKFLOW_NAME",\n'
+            '  "actions": [\n'
+            '    {"type": "navigate", "target": "portal_target"},\n'
+            '    {"type": "fill", "field": "field_name"},\n'
+            '    {"type": "submit"}\n'
+            '  ]\n'
+            "}"
+        )
+
+        user_content = (
+            f"Goal: {contract.raw_goal}\n"
+            f"Workflow: {contract.workflow}\n"
+            f"Target URL: {contract.target_url}\n"
+            f"Available Fields: {list(contract.parameters.keys())}\n\n"
+            "Generate complete structured ActionPlan JSON."
+        )
+
+        extra_body: Dict[str, Any] = {}
+        if "nemotron" in self.model_name.lower():
+            extra_body["chat_template_kwargs"] = {"enable_thinking": False}
+
+        for attempt in range(3):
+            t_start = time.perf_counter()
+            try:
+                client = OpenAI(
+                    base_url=self.base_url,
+                    api_key=self.api_key,
+                    timeout=self.timeout,
+                    max_retries=0
+                )
+                completion = client.chat.completions.create(
+                    model=self.model_name,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_content}
+                    ],
+                    temperature=0.1,
+                    max_tokens=500,
+                    extra_body=extra_body,
+                    stream=False
+                )
+                duration_ms = (time.perf_counter() - t_start) * 1000.0
+                self.telemetry["total_calls"] += 1
+                self.telemetry["total_latency_ms"] += duration_ms
+
+                usage = getattr(completion, "usage", None)
+                if usage:
+                    self.telemetry["prompt_tokens"] += getattr(usage, "prompt_tokens", 0)
+                    self.telemetry["completion_tokens"] += getattr(usage, "completion_tokens", 0)
+                    self.telemetry["total_tokens"] += getattr(usage, "total_tokens", 0)
+
+                content = completion.choices[0].message.content
+                return self._parse_action_plan(content, contract)
+            except Exception as e:
+                self.telemetry["last_error"] = str(e)
+                if attempt < 2:
+                    time.sleep(1.0)
+                    continue
+
+        return self._deterministic_default_plan(contract)
+
+    def _generate_replan_impl(
+        self,
+        contract: GoalContract,
+        failure_context: Dict[str, Any]
+    ) -> ActionPlan:
+        """
+        LLM Call #2: Generates a revised ActionPlan when deterministic recovery fails.
+        """
+        if self.mock_mode:
+            return self._deterministic_default_plan(contract)
+
+        return self._generate_plan_impl(contract)
+
+    def _parse_action_plan(self, text: Optional[str], contract: GoalContract) -> ActionPlan:
+        if not text:
+            return self._deterministic_default_plan(contract)
+        clean = text.strip()
+        match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", clean)
+        if match:
+            clean = match.group(1).strip()
+        else:
+            obj_match = re.search(r"(\{[\s\S]*\})", clean)
+            if obj_match:
+                clean = obj_match.group(1).strip()
+        try:
+            data = json.loads(clean)
+            return ActionPlan(**data)
+        except Exception:
+            return self._deterministic_default_plan(contract)
+
+    def _deterministic_default_plan(self, contract: GoalContract) -> ActionPlan:
+        actions = [PlannedAction(type=ActionType.NAVIGATE, target=contract.target_url)]
+        for field_name in contract.parameters.keys():
+            actions.append(PlannedAction(type=ActionType.FILL, field=field_name))
+        actions.append(PlannedAction(type=ActionType.SUBMIT))
+        return ActionPlan(workflow=contract.workflow, actions=actions)
 

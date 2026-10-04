@@ -108,7 +108,16 @@ class ReadDomTool(BaseTool):
 
 class TypeInput(BaseModel):
     selector: str = Field(description="CSS selector of target input field")
-    text: str = Field(description="Text string to type into field")
+    text: Optional[str] = Field(default=None, description="Text string to type into field")
+    value: Optional[Any] = Field(default=None, description="Alternative field name for text")
+
+    @property
+    def target_text(self) -> str:
+        if self.text is not None:
+            return str(self.text)
+        if self.value is not None:
+            return str(self.value)
+        return ""
 
 
 class TypeOutput(BaseModel):
@@ -179,10 +188,11 @@ class TypeTool(BaseTool):
             except Exception:
                 tag = "input"
 
+            actual_text = params.target_text
             if tag == "select":
-                page.select_option(resolved_selector, params.text, timeout=2000)
+                page.select_option(resolved_selector, actual_text, timeout=2000)
             else:
-                page.fill(resolved_selector, params.text, timeout=2000)
+                page.fill(resolved_selector, actual_text, timeout=2000)
 
             return ToolResult(
                 tool_name=self.definition.name,

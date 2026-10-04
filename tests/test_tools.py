@@ -40,8 +40,8 @@ def test_tool_registry_management():
 def test_input_schema_validation():
     """Verifies that invalid input parameters yield ToolStatus.FAILED without crash."""
     tool = TypeTool()
-    # Missing required parameter 'text'
-    result = tool.execute({"selector": "#input-box"})
+    # Missing required parameter 'selector'
+    result = tool.execute({"text": "hello"})
     assert result.status == ToolStatus.FAILED
     assert "Input validation error" in result.error
 

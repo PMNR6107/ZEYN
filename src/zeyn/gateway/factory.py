@@ -13,6 +13,8 @@ from dotenv import load_dotenv
 from src.zeyn.gateway.base import BaseModelGateway
 from src.zeyn.gateway.gemini import GeminiGateway
 from src.zeyn.gateway.nvidia import NvidiaGateway
+from src.zeyn.gateway.groq import GroqGateway
+from src.zeyn.gateway.mistral import MistralGateway
 
 load_dotenv()
 
@@ -36,10 +38,24 @@ class ModelGatewayFactory:
         """
         target_provider = (provider or os.getenv("ZEYN_MODEL_PROVIDER", "nvidia")).lower().strip()
 
-        if target_provider in ["nvidia", "glm", "glm-5.3", "nim"]:
+        if target_provider in ["mistral", "mistral-ai", "codestral"]:
+            return MistralGateway(
+                api_key=api_key,
+                model_name=model_name or os.getenv("MISTRAL_MODEL_NAME") or "codestral-latest",
+                mock_mode=mock_mode,
+                **kwargs
+            )
+        elif target_provider in ["groq", "groq-api"]:
+            return GroqGateway(
+                api_key=api_key,
+                model_name=model_name or os.getenv("ZEYN_MODEL_NAME", "openai/gpt-oss-120b"),
+                mock_mode=mock_mode,
+                **kwargs
+            )
+        elif target_provider in ["nvidia", "glm", "glm-5.3", "nim"]:
             return NvidiaGateway(
                 api_key=api_key,
-                model_name=model_name or os.getenv("ZEYN_MODEL_NAME", "z-ai/glm-5.3"),
+                model_name=model_name or os.getenv("NVIDIA_MODEL_NAME") or os.getenv("ZEYN_MODEL_NAME", "nvidia/nemotron-3-ultra-550b-a55b"),
                 mock_mode=mock_mode,
                 **kwargs
             )

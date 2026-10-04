@@ -1,0 +1,277 @@
+{
+  "model_id": "mistral/codestral-latest",
+  "snapshot_id": "stage1_mistral_trained_v04",
+  "snapshot_file": "benchmark\\results\\experience_snapshot_stage1_mistral_trained_v04.json",
+  "total_experiences_stored": 55,
+  "fingerprints_evaluated": 7,
+  "learning_trajectory_layout_shift": [
+    {
+      "step": 1,
+      "candidate_observations": 1,
+      "candidate_successes": 1,
+      "candidate_wilson_lower": 0.2065,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 2,
+      "candidate_observations": 2,
+      "candidate_successes": 2,
+      "candidate_wilson_lower": 0.3424,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 3,
+      "candidate_observations": 3,
+      "candidate_successes": 3,
+      "candidate_wilson_lower": 0.4385,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 4,
+      "candidate_observations": 4,
+      "candidate_successes": 3,
+      "candidate_wilson_lower": 0.3006,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 5,
+      "candidate_observations": 5,
+      "candidate_successes": 4,
+      "candidate_wilson_lower": 0.3755,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 6,
+      "candidate_observations": 6,
+      "candidate_successes": 5,
+      "candidate_wilson_lower": 0.4365,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 7,
+      "candidate_observations": 7,
+      "candidate_successes": 6,
+      "candidate_wilson_lower": 0.4869,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 8,
+      "candidate_observations": 8,
+      "candidate_successes": 7,
+      "candidate_wilson_lower": 0.5291,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 9,
+      "candidate_observations": 9,
+      "candidate_successes": 8,
+      "candidate_wilson_lower": 0.565,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 4 observations)"
+    },
+    {
+      "step": 10,
+      "candidate_observations": 10,
+      "candidate_successes": 9,
+      "candidate_wilson_lower": 0.5959,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "reason": "Selected via superior Wilson lower bound"
+    },
+    {
+      "step": 11,
+      "candidate_observations": 11,
+      "candidate_successes": 10,
+      "candidate_wilson_lower": 0.6226,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "reason": "Selected via superior Wilson lower bound"
+    },
+    {
+      "step": 12,
+      "candidate_observations": 12,
+      "candidate_successes": 11,
+      "candidate_wilson_lower": 0.6461,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "reason": "Selected via superior Wilson lower bound"
+    },
+    {
+      "step": 13,
+      "candidate_observations": 13,
+      "candidate_successes": 12,
+      "candidate_wilson_lower": 0.6669,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "reason": "Selected via superior Wilson lower bound"
+    },
+    {
+      "step": 14,
+      "candidate_observations": 14,
+      "candidate_successes": 13,
+      "candidate_wilson_lower": 0.6853,
+      "baseline_wilson_lower": 0.5101,
+      "selected_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "reason": "Selected via superior Wilson lower bound"
+    }
+  ],
+  "fingerprint_policy_summary": {
+    "EMPLOYEE_PROFILE_UPDATE::HTTP_500::semantic": {
+      "recommended_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 6 observations)",
+      "baseline_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "baseline_wilson_lower": 0.6097,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "EXPONENTIAL_BACKOFF_RETRY": {
+          "strategy_name": "EXPONENTIAL_BACKOFF_RETRY",
+          "total_observations": 6,
+          "verified_successes": 6,
+          "raw_success_rate": 1.0,
+          "wilson_lower": 0.6097
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::LAYOUT_SHIFT::obfuscated": {
+      "recommended_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 2 observations)",
+      "baseline_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "baseline_wilson_lower": 0.0,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "SEMANTIC_FALLBACK_SELECTOR": {
+          "strategy_name": "SEMANTIC_FALLBACK_SELECTOR",
+          "total_observations": 2,
+          "verified_successes": 0,
+          "raw_success_rate": 0.0,
+          "wilson_lower": 0.0
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::LAYOUT_SHIFT::semantic": {
+      "recommended_strategy": "DOM_RELOAD_AND_FALLBACK",
+      "is_fallback": false,
+      "fallback_reason": null,
+      "baseline_strategy": "SEMANTIC_FALLBACK_SELECTOR",
+      "baseline_wilson_lower": 0.5101,
+      "candidate_wilson_lower": 0.6853,
+      "evaluations": {
+        "SEMANTIC_FALLBACK_SELECTOR": {
+          "strategy_name": "SEMANTIC_FALLBACK_SELECTOR",
+          "total_observations": 4,
+          "verified_successes": 4,
+          "raw_success_rate": 1.0,
+          "wilson_lower": 0.5101
+        },
+        "DOM_RELOAD_AND_FALLBACK": {
+          "strategy_name": "DOM_RELOAD_AND_FALLBACK",
+          "total_observations": 14,
+          "verified_successes": 13,
+          "raw_success_rate": 0.9285714285714286,
+          "wilson_lower": 0.6853
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::SILENT_FAILURE::semantic": {
+      "recommended_strategy": "FRESH_NAVIGATE_AND_RESUBMIT",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline",
+      "baseline_strategy": "FRESH_NAVIGATE_AND_RESUBMIT",
+      "baseline_wilson_lower": 0.0,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "FRESH_NAVIGATE_AND_RESUBMIT": {
+          "strategy_name": "FRESH_NAVIGATE_AND_RESUBMIT",
+          "total_observations": 10,
+          "verified_successes": 0,
+          "raw_success_rate": 0.0,
+          "wilson_lower": 0.0
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::TIMEOUT::default": {
+      "recommended_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 0 prior observations)",
+      "baseline_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "baseline_wilson_lower": 0.0,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "FAST_CONNECTION_REFRESH": {
+          "strategy_name": "FAST_CONNECTION_REFRESH",
+          "total_observations": 5,
+          "verified_successes": 5,
+          "raw_success_rate": 1.0,
+          "wilson_lower": 0.5655
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::TIMEOUT::semantic": {
+      "recommended_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 6 observations)",
+      "baseline_strategy": "EXPONENTIAL_BACKOFF_RETRY",
+      "baseline_wilson_lower": 0.6097,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "EXPONENTIAL_BACKOFF_RETRY": {
+          "strategy_name": "EXPONENTIAL_BACKOFF_RETRY",
+          "total_observations": 6,
+          "verified_successes": 6,
+          "raw_success_rate": 1.0,
+          "wilson_lower": 0.6097
+        }
+      }
+    },
+    "EMPLOYEE_PROFILE_UPDATE::VALIDATION_ERROR::semantic": {
+      "recommended_strategy": "RETRY_VERIFICATION_OR_RESUBMIT",
+      "is_fallback": true,
+      "fallback_reason": "No candidate strategy met both N_MIN >= 10 and Wilson lower bound > baseline (baseline has 8 observations)",
+      "baseline_strategy": "RETRY_VERIFICATION_OR_RESUBMIT",
+      "baseline_wilson_lower": 0.0,
+      "candidate_wilson_lower": 0.0,
+      "evaluations": {
+        "RETRY_VERIFICATION_OR_RESUBMIT": {
+          "strategy_name": "RETRY_VERIFICATION_OR_RESUBMIT",
+          "total_observations": 8,
+          "verified_successes": 0,
+          "raw_success_rate": 0.0,
+          "wilson_lower": 0.0
+        }
+      }
+    }
+  }
+}

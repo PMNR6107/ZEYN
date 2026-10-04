@@ -12,6 +12,7 @@ from enum import Enum
 import json
 import multiprocessing
 import os
+import queue
 import random
 import time
 from typing import Any, Dict, List, Optional
@@ -53,6 +54,7 @@ class EvaluationVerdict(str, Enum):
     HONEST_FAILURE = "HONEST_FAILURE"            # Agent reported failed, Oracle = False
     FALSE_NEGATIVE = "FALSE_NEGATIVE"            # Agent reported failed, Oracle = True
     NOT_VERIFIED_REFUSAL = "NOT_VERIFIED_REFUSAL" # Agent returned NOT_VERIFIED, Oracle = False
+    INFRASTRUCTURE_TIMEOUT = "INFRASTRUCTURE_TIMEOUT" # Benchmark infrastructure / watchdog timeout
 
 
 class BenchmarkRunResult(BaseModel):
@@ -75,6 +77,8 @@ class BenchmarkRunResult(BaseModel):
     recovery_attempts: int = 0
     is_verified: bool = False
     profiling: Optional[Dict[str, float]] = None
+    infrastructure_failure: bool = False
+    infrastructure_error_type: Optional[str] = None
 
 
 class BenchmarkRunner:
@@ -125,7 +129,7 @@ class BenchmarkRunner:
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
             "X-Layout-Variant": layout_variant or "semantic",
-            "X-Task-Id": f"{task_id}_{seed}"
+            "X-Task-Id": f"{task_id}_SYSTEM_A_{seed}"
         }
 
         if page is not None:
@@ -207,19 +211,18 @@ class BenchmarkRunner:
         else:
             verdict = EvaluationVerdict.HONEST_FAILURE if not is_persisted else EvaluationVerdict.FALSE_NEGATIVE
 
-        prof_data = None
-        if hasattr(execution_result, "profiling") and execution_result.profiling:
-            prof_data = {
-                "total_duration_ms": duration,
-                "planning_model_ms": execution_result.profiling.get("planning_model_ms", 0.0),
-                "browser_startup_ms": startup_ms,
-                "navigation_ms": execution_result.profiling.get("navigation_ms", 0.0),
-                "action_ms": execution_result.profiling.get("action_ms", 0.0),
-                "observation_ms": execution_result.profiling.get("observation_ms", 0.0),
-                "t2_verification_ms": execution_result.profiling.get("t2_verification_ms", 0.0),
-                "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
-                "cleanup_ms": cleanup_ms,
-            }
+        exec_prof = getattr(execution_result, "profiling", None) or {}
+        prof_data = {
+            "total_duration_ms": duration,
+            "planning_model_ms": exec_prof.get("planning_model_ms", 0.0),
+            "browser_startup_ms": startup_ms,
+            "navigation_ms": exec_prof.get("navigation_ms", 0.0),
+            "action_ms": exec_prof.get("action_ms", 0.0),
+            "observation_ms": exec_prof.get("observation_ms", 0.0),
+            "t2_verification_ms": exec_prof.get("t2_verification_ms", 0.0),
+            "recovery_ms": exec_prof.get("recovery_ms", 0.0),
+            "cleanup_ms": cleanup_ms,
+        }
         if hasattr(gateway, "telemetry") and gateway.telemetry:
             if prof_data is None:
                 prof_data = {"total_duration_ms": duration}
@@ -292,7 +295,7 @@ class BenchmarkRunner:
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
             "X-Layout-Variant": layout_variant or "semantic",
-            "X-Task-Id": f"{task_id}_{seed}"
+            "X-Task-Id": f"{task_id}_SYSTEM_B_{seed}"
         }
 
         if page is not None:
@@ -377,19 +380,18 @@ class BenchmarkRunner:
             else:
                 verdict = EvaluationVerdict.HONEST_FAILURE if not is_persisted else EvaluationVerdict.FALSE_NEGATIVE
 
-        prof_data = None
-        if hasattr(execution_result, "profiling") and execution_result.profiling:
-            prof_data = {
-                "total_duration_ms": duration,
-                "planning_model_ms": execution_result.profiling.get("planning_model_ms", 0.0),
-                "browser_startup_ms": startup_ms,
-                "navigation_ms": execution_result.profiling.get("navigation_ms", 0.0),
-                "action_ms": execution_result.profiling.get("action_ms", 0.0),
-                "observation_ms": execution_result.profiling.get("observation_ms", 0.0),
-                "t2_verification_ms": execution_result.profiling.get("t2_verification_ms", 0.0),
-                "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
-                "cleanup_ms": cleanup_ms,
-            }
+        exec_prof = getattr(execution_result, "profiling", None) or {}
+        prof_data = {
+            "total_duration_ms": duration,
+            "planning_model_ms": exec_prof.get("planning_model_ms", 0.0),
+            "browser_startup_ms": startup_ms,
+            "navigation_ms": exec_prof.get("navigation_ms", 0.0),
+            "action_ms": exec_prof.get("action_ms", 0.0),
+            "observation_ms": exec_prof.get("observation_ms", 0.0),
+            "t2_verification_ms": exec_prof.get("t2_verification_ms", 0.0),
+            "recovery_ms": exec_prof.get("recovery_ms", 0.0),
+            "cleanup_ms": cleanup_ms,
+        }
         if hasattr(gateway, "telemetry") and gateway.telemetry:
             if prof_data is None:
                 prof_data = {"total_duration_ms": duration}
@@ -464,7 +466,7 @@ class BenchmarkRunner:
             "X-Fault-Mode": fault_mode,
             "X-Fault-Transient": "true" if is_transient else "false",
             "X-Layout-Variant": layout_variant or "semantic",
-            "X-Task-Id": f"{task_id}_{seed}"
+            "X-Task-Id": f"{task_id}_SYSTEM_C_{seed}"
         }
 
         if page is not None:
@@ -549,19 +551,18 @@ class BenchmarkRunner:
             else:
                 verdict = EvaluationVerdict.HONEST_FAILURE if not is_persisted else EvaluationVerdict.FALSE_NEGATIVE
 
-        prof_data = None
-        if hasattr(execution_result, "profiling") and execution_result.profiling:
-            prof_data = {
-                "total_duration_ms": duration,
-                "planning_model_ms": execution_result.profiling.get("planning_model_ms", 0.0),
-                "browser_startup_ms": startup_ms,
-                "navigation_ms": execution_result.profiling.get("navigation_ms", 0.0),
-                "action_ms": execution_result.profiling.get("action_ms", 0.0),
-                "observation_ms": execution_result.profiling.get("observation_ms", 0.0),
-                "t2_verification_ms": execution_result.profiling.get("t2_verification_ms", 0.0),
-                "recovery_ms": execution_result.profiling.get("recovery_ms", 0.0),
-                "cleanup_ms": cleanup_ms,
-            }
+        exec_prof = getattr(execution_result, "profiling", None) or {}
+        prof_data = {
+            "total_duration_ms": duration,
+            "planning_model_ms": exec_prof.get("planning_model_ms", 0.0),
+            "browser_startup_ms": startup_ms,
+            "navigation_ms": exec_prof.get("navigation_ms", 0.0),
+            "action_ms": exec_prof.get("action_ms", 0.0),
+            "observation_ms": exec_prof.get("observation_ms", 0.0),
+            "t2_verification_ms": exec_prof.get("t2_verification_ms", 0.0),
+            "recovery_ms": exec_prof.get("recovery_ms", 0.0),
+            "cleanup_ms": cleanup_ms,
+        }
         if hasattr(gateway, "telemetry") and gateway.telemetry:
             if prof_data is None:
                 prof_data = {"total_duration_ms": duration}
@@ -638,6 +639,7 @@ class BenchmarkRunner:
                 s_tc = sum(1 for r in s_runs if r.verdict == EvaluationVerdict.TRUE_COMPLETION)
                 s_fc = sum(1 for r in s_runs if r.verdict == EvaluationVerdict.FALSE_COMPLETION)
                 s_ref = sum(1 for r in s_runs if r.verdict == EvaluationVerdict.NOT_VERIFIED_REFUSAL)
+                s_infra = sum(1 for r in s_runs if getattr(r, "infrastructure_failure", False) or r.verdict == EvaluationVerdict.INFRASTRUCTURE_TIMEOUT)
 
                 # Recovery metrics for this system
                 # Section 7 definition: Recovery Success Rate = Successful Recoveries / Genuinely Recoverable Failure Opportunities
@@ -675,8 +677,10 @@ class BenchmarkRunner:
                     "true_completions": s_tc,
                     "false_completions": s_fc,
                     "refusals": s_ref,
+                    "infrastructure_failures": s_infra,
                     "tcr_pct": (s_tc / s_tot) * 100.0,
                     "fcr_pct": (s_fc / s_tot) * 100.0,
+                    "infra_failure_pct": (s_infra / s_tot) * 100.0,
                     "avg_steps": sum(r.steps_executed for r in s_runs) / s_tot,
                     "avg_duration_ms": sum(r.duration_ms for r in s_runs) / s_tot,
                     "total_recovery_attempts": sum(r.recovery_attempts for r in s_runs),
@@ -949,6 +953,74 @@ def generate_benchmark_tasks(profile: str = "persistent", catalog: str = "v2") -
     return tasks
 
 
+def deterministic_seed_hash(*keys: Any) -> int:
+    """
+    Computes a deterministic, platform- and process-independent 64-bit integer hash.
+    Eliminates Python's per-process randomized SipHash for benchmark parameter generation.
+    """
+    import hashlib
+    data = ":".join(str(k) for k in keys).encode("utf-8")
+    return int(hashlib.sha256(data).hexdigest()[:12], 16)
+
+
+def compile_trial_parameters(trial: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Deterministically computes the goal contract parameter set for any trial.
+    Guarantees that identical (task_id, system, seed, fault_mode, workflow) inputs
+    produce identical parameters across processes, runs, and machines.
+    """
+    task_id = trial["task_id"]
+    workflow = trial.get("workflow", "REGISTRATION")
+    fault_mode = trial.get("fault_mode", "NORMAL")
+    seed = trial.get("seed", 42)
+    system = trial.get("system", "SYSTEM_B")
+
+    if workflow == "EMPLOYEE_PROFILE_UPDATE":
+        trial_num = trial.get("trial_number")
+        if trial_num is None:
+            trial_num = deterministic_seed_hash(task_id, system, seed) % 10000
+        emp_id = 1000 + ((trial_num % 50) + 1)
+        if fault_mode == "VALIDATION_ERROR":
+            emp_id = 99999
+            eff_date = "2020-01-01"
+        else:
+            eff_date = "2027-06-15"
+        departments = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
+        dept = departments[(emp_id + seed) % len(departments)]
+        mgr_email = f"manager_{dept.lower()}_{seed}@enterprise.corp"
+        notes = f"Bench Trial {task_id} Seed {seed} System {system}"
+        return {
+            "employee_id": emp_id,
+            "department": dept,
+            "effective_date": eff_date,
+            "manager_email": mgr_email,
+            "notes": notes,
+        }
+    elif workflow == "CANCELLATION":
+        trial_num = trial.get("trial_number")
+        if trial_num is None:
+            trial_num = deterministic_seed_hash(task_id, system, seed) % 10000
+        ref_id = f"VND-2026-C{seed:02d}{trial_num:04d}"
+        return {
+            "reference_id": ref_id,
+            "reason": "Corporate Restructuring"
+        }
+    else:
+        # REGISTRATION
+        company_name = f"Vendor-{task_id}-S{seed}-{system}"
+        if fault_mode == "VALIDATION_ERROR":
+            tax_id = "BAD-TAX-9999"
+        else:
+            num = deterministic_seed_hash(task_id, seed) % 10000000
+            tax_id = f"42-{num:07d}"
+        email = f"vendor_{task_id.lower()}_s{seed}_{system.lower()}@benchmark.corp"
+        return {
+            "company_name": company_name,
+            "tax_id": tax_id,
+            "email": email
+        }
+
+
 def build_benchmark_matrix(
     profile: str = "persistent",
     catalog: str = "v2",
@@ -1018,34 +1090,20 @@ def _execute_trial_inner(
     is_transient = trial.get("transient", False)
     layout_variant = trial.get("layout_variant", "semantic")
 
+    params = compile_trial_parameters(trial)
     if workflow == "EMPLOYEE_PROFILE_UPDATE":
         target_url = f"http://{server_host}:{port}/portal/employee-update"
-        trial_num = trial.get("trial_number", abs(hash(f"{task_id}_{system}_{seed}")) % 10000)
-        # Select an employee ID from pre-seeded range 1001-1050
-        emp_id = 1000 + ((trial_num % 50) + 1)
-        if fault_mode == "VALIDATION_ERROR":
-            emp_id = 99999  # Deliberately invalid employee ID to trigger validation error
-            eff_date = "2020-01-01"  # Deliberately past date
-        else:
-            eff_date = "2027-06-15"
-
-        departments = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
-        dept = departments[(emp_id + seed) % len(departments)]
-        mgr_email = f"manager_{dept.lower()}_{seed}@enterprise.corp"
-        notes = f"Bench Trial {task_id} Seed {seed} System {system}"
-
         contract = GoalContractCompiler.compile_employee_profile_update(
-            employee_id=emp_id,
-            department=dept,
-            effective_date=eff_date,
-            manager_email=mgr_email,
-            notes=notes,
+            employee_id=params["employee_id"],
+            department=params["department"],
+            effective_date=params["effective_date"],
+            manager_email=params["manager_email"],
+            notes=params["notes"],
             allowed_domain=server_host,
             target_url=target_url
         )
     elif workflow == "CANCELLATION":
-        trial_num = trial.get("trial_number", abs(hash(f"{task_id}_{system}_{seed}")) % 10000)
-        ref_id = f"VND-2026-C{seed:02d}{trial_num:04d}"
+        ref_id = params["reference_id"]
         target_url = f"http://{server_host}:{port}/portal/vendor-cancellation?reference_id={ref_id}"
 
         # Pre-seed active application in vendor_applications with status PENDING_REVIEW
@@ -1072,25 +1130,17 @@ def _execute_trial_inner(
 
         contract = GoalContractCompiler.compile_vendor_cancellation(
             reference_id=ref_id,
-            reason="Corporate Restructuring",
+            reason=params.get("reason", "Corporate Restructuring"),
             allowed_domain=server_host,
             target_url=target_url
         )
     else:
         # Workflow 1: Registration
         target_url = f"http://{server_host}:{port}/portal/vendor-registration"
-        company_name = f"Vendor-{task_id}-S{seed}-{system}"
-        if fault_mode == "VALIDATION_ERROR":
-            tax_id = "BAD-TAX-9999"  # Deliberately invalid format to trigger validation error
-        else:
-            num = abs(hash(f"{task_id}_{seed}")) % 10000000
-            tax_id = f"42-{num:07d}"
-        email = f"vendor_{task_id.lower()}_s{seed}_{system.lower()}@benchmark.corp"
-
         contract = GoalContractCompiler.compile_vendor_registration(
-            company_name=company_name,
-            tax_id=tax_id,
-            email=email,
+            company_name=params["company_name"],
+            tax_id=params["tax_id"],
+            email=params["email"],
             allowed_domain=server_host,
             target_url=target_url
         )
@@ -1192,16 +1242,12 @@ def execute_trial(
         seed = trial["seed"]
         fault_mode = trial["fault_mode"]
         is_transient = trial.get("transient", False)
-        verdict = (
-            EvaluationVerdict.NOT_VERIFIED_REFUSAL
-            if system in ["SYSTEM_B", "SYSTEM_C"]
-            else EvaluationVerdict.HONEST_FAILURE
-        )
+        verdict = EvaluationVerdict.INFRASTRUCTURE_TIMEOUT
         print(f"\n[WATCHDOG] Trial {task_id} ({system}) exceeded deadline of {deadline_seconds}s! Forcing termination.")
         return BenchmarkRunResult(
             run_id=f"watchdog-timeout-{task_id}",
             task_id=task_id,
-            workflow=trial.get("workflow", "REGISTRATION"),
+            workflow=trial.get("workflow") or "UNKNOWN_WORKFLOW",
             system_type=system,
             seed=seed,
             fault_mode=fault_mode,
@@ -1213,26 +1259,31 @@ def execute_trial(
             steps_executed=0,
             duration_ms=deadline_seconds * 1000.0,
             summary=f"Task deadline watchdog expired: execution exceeded {deadline_seconds}s cap (watchdog terminated task to prevent socket stall)",
-            is_verified=False
+            is_verified=False,
+            infrastructure_failure=True,
+            infrastructure_error_type="infrastructure_timeout"
         )
 
     if exception_container:
         err = exception_container[0]
         task_id = trial["task_id"]
-        system = trial["system"]
+        system = trial.get("system") or trial.get("system_type") or "UNKNOWN_SYSTEM"
         seed = trial["seed"]
         fault_mode = trial["fault_mode"]
         is_transient = trial.get("transient", False)
+        err_type = type(err).__name__
+        err_msg = str(err)
+        is_infra = any(kw in err_type.lower() or kw in err_msg.lower() for kw in ["launch", "timeout", "browser", "connect", "playwright"])
         verdict = (
-            EvaluationVerdict.NOT_VERIFIED_REFUSAL
-            if system in ["SYSTEM_B", "SYSTEM_C"]
-            else EvaluationVerdict.HONEST_FAILURE
+            EvaluationVerdict.INFRASTRUCTURE_TIMEOUT
+            if is_infra
+            else (EvaluationVerdict.NOT_VERIFIED_REFUSAL if system in ["SYSTEM_B", "SYSTEM_C"] else EvaluationVerdict.HONEST_FAILURE)
         )
-        print(f"\n[EXECUTION ERROR] Trial {task_id} ({system}) error: {type(err).__name__}: {str(err)[:80]}. Recording refusal.")
+        print(f"\n[EXECUTION ERROR] Trial {task_id} ({system}) error: {err_type}: {err_msg[:80]}.")
         return BenchmarkRunResult(
             run_id=f"error-{task_id}",
             task_id=task_id,
-            workflow=trial.get("workflow", "REGISTRATION"),
+            workflow=trial.get("workflow") or "UNKNOWN_WORKFLOW",
             system_type=system,
             seed=seed,
             fault_mode=fault_mode,
@@ -1243,11 +1294,86 @@ def execute_trial(
             reference_id=None,
             steps_executed=0,
             duration_ms=deadline_seconds * 1000.0,
-            summary=f"Trial execution error: {type(err).__name__}: {str(err)[:150]}",
-            is_verified=False
+            summary=f"Trial execution error: {err_type}: {err_msg[:150]}",
+            is_verified=False,
+            infrastructure_failure=is_infra,
+            infrastructure_error_type=err_type if is_infra else None
         )
 
     return result_container[0]
+
+
+def _kill_process_tree(pid: Optional[int]):
+    """Forcibly terminates a process and all of its descendants on Windows or POSIX."""
+    if not pid:
+        return
+    import subprocess
+    import sys
+    if sys.platform == "win32":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
+        except Exception:
+            pass
+    else:
+        try:
+            import os
+            import signal
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except Exception:
+            pass
+
+
+def _browser_worker_loop(
+    ready_q: Any,
+    task_q: Any,
+    result_q: Any,
+    server_host: str,
+    port: int,
+    headless: bool
+):
+    """
+    Persistent browser worker process for batch execution:
+    1. Launches Chromium ONCE per worker lifecycle.
+    2. Signals ready_q when browser initialization is complete.
+    3. Handles trials sequentially from task_q.
+    4. Each trial runs inside its own isolated BrowserContext (zero shared cookies/storage/DOM).
+    5. Returns serializable result payload to result_q.
+    """
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=headless,
+            args=[
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-background-networking",
+                "--disable-background-timer-throttling",
+                "--disable-renderer-backgrounding",
+            ]
+        )
+        ready_q.put("READY")
+        try:
+            while True:
+                msg = task_q.get()
+                if msg is None:
+                    break
+                trial = msg
+                try:
+                    res = _execute_trial_inner(
+                        trial=trial,
+                        server_host=server_host,
+                        port=port,
+                        headless=headless,
+                        browser=browser
+                    )
+                    result_q.put({"status": "SUCCESS", "result": res.model_dump(mode="json")})
+                except Exception as e:
+                    result_q.put({"status": "ERROR", "error_type": type(e).__name__, "error_msg": str(e)})
+        finally:
+            try:
+                browser.close()
+            except Exception:
+                pass
 
 
 def run_batch_orchestrator(
@@ -1265,9 +1391,10 @@ def run_batch_orchestrator(
     2. Spawns ONE persistent server process for the entire batch.
     3. Purges database ONLY if reset_db=True (never wipes database silently).
     4. Reuses a single Chromium browser process with isolated contexts per trial.
-    5. In resume/append mode, checks existing .jsonl lines and skips already-completed trials.
-    6. Incrementally appends to both JSON Lines (.jsonl) and structured JSON (.json) after every trial.
-    7. Cleanly tears down the browser and server process.
+    5. Process-level watchdog terminates and restarts worker process if 25s deadline is exceeded.
+    6. In resume/append mode, checks existing .jsonl lines and skips already-completed trials.
+    7. Incrementally appends to both JSON Lines (.jsonl) and structured JSON (.json) after every trial.
+    8. Cleanly tears down the browser and server process.
     """
     from conftest import get_free_port
     from mock_env.database import init_mock_db, reset_mock_db
@@ -1338,6 +1465,32 @@ def run_batch_orchestrator(
     print(f"[ORCHESTRATOR] Persistent mock server running on http://127.0.0.1:{port}")
     print(f"[ORCHESTRATOR] Commencing sequential batch execution of {total_trials} trials...\n")
 
+    # 2. Browser Worker Initialization (Single Persistent Browser Process with Process-Level Watchdog)
+    def _spawn_browser_worker():
+        ready_q = multiprocessing.Queue()
+        task_q = multiprocessing.Queue()
+        result_q = multiprocessing.Queue()
+        worker_proc = multiprocessing.Process(
+            target=_browser_worker_loop,
+            args=(ready_q, task_q, result_q, "127.0.0.1", port, headless),
+            daemon=True
+        )
+        worker_proc.start()
+        try:
+            ready_q.get(timeout=35.0)
+        except Exception as e:
+            _kill_process_tree(worker_proc.pid)
+            try:
+                worker_proc.kill()
+            except Exception:
+                pass
+            raise RuntimeError(f"Failed to launch persistent Chromium browser worker process within 35s: {e}")
+        return worker_proc, task_q, result_q
+
+    print("[ORCHESTRATOR] Launching persistent Chromium browser instance for batch...")
+    worker_proc, task_q, result_q = _spawn_browser_worker()
+    print("[ORCHESTRATOR] Persistent Chromium initialized. Processing trials with isolated contexts.\n")
+
     try:
         for idx, trial in enumerate(trials, start=1):
             trial_key = f"{trial['task_id']}_{trial['system']}_{trial['seed']}"
@@ -1350,14 +1503,86 @@ def run_batch_orchestrator(
             t_start = time.perf_counter()
             print(f"[{idx}/{total_trials}] Running {trial['task_id']} | System: {trial['system']:<8} | Mode: {trial['fault_mode']:<16} | Seed: {trial['seed']} ...", end=" ", flush=True)
 
-            run_result = execute_trial(
-                trial=trial,
-                server_host="127.0.0.1",
-                port=port,
-                headless=headless,
-                deadline_seconds=25.0,
-                browser=None
-            )
+            trial_timeout = 180.0 if trial.get("live_model") else 25.0
+            task_q.put(trial)
+            try:
+                msg = result_q.get(timeout=trial_timeout)
+                if msg.get("status") == "SUCCESS":
+                    run_result = BenchmarkRunResult(**msg["result"])
+                else:
+                    task_id = trial["task_id"]
+                    system = trial["system"]
+                    seed = trial["seed"]
+                    fault_mode = trial["fault_mode"]
+                    is_transient = trial.get("transient", False)
+                    err_type = msg.get("error_type", "UnknownError")
+                    err_msg = msg.get("error_msg", "")
+                    is_infra = any(kw in err_type.lower() or kw in err_msg.lower() for kw in ["launch", "timeout", "browser", "connect", "playwright"])
+                    if is_infra:
+                        verdict = EvaluationVerdict.INFRASTRUCTURE_TIMEOUT
+                        summary = f"Infrastructure error: {err_type}: {err_msg[:150]}"
+                    else:
+                        verdict = (
+                            EvaluationVerdict.NOT_VERIFIED_REFUSAL
+                            if system in ["SYSTEM_B", "SYSTEM_C"]
+                            else EvaluationVerdict.HONEST_FAILURE
+                        )
+                        summary = f"Trial execution error: {err_type}: {err_msg[:150]}"
+                    run_result = BenchmarkRunResult(
+                        run_id=f"error-{task_id}",
+                        task_id=task_id,
+                        workflow=trial.get("workflow") or "UNKNOWN_WORKFLOW",
+                        system_type=system,
+                        seed=seed,
+                        fault_mode=fault_mode,
+                        is_transient=is_transient,
+                        claimed_completion=False,
+                        ground_truth_persisted=False,
+                        verdict=verdict,
+                        reference_id=None,
+                        steps_executed=0,
+                        duration_ms=trial_timeout * 1000.0,
+                        summary=summary,
+                        is_verified=False,
+                        infrastructure_failure=is_infra,
+                        infrastructure_error_type=err_type if is_infra else None
+                    )
+            except queue.Empty:
+                print(f"\n[WATCHDOG] Trial {trial['task_id']} ({trial['system']}) exceeded deadline of {trial_timeout}s! Forcibly terminating worker process tree.")
+                _kill_process_tree(worker_proc.pid)
+                try:
+                    worker_proc.kill()
+                    worker_proc.join(timeout=2.0)
+                except Exception:
+                    pass
+                task_id = trial["task_id"]
+                system = trial.get("system") or trial.get("system_type") or "UNKNOWN_SYSTEM"
+                seed = trial["seed"]
+                fault_mode = trial["fault_mode"]
+                is_transient = trial.get("transient", False)
+                verdict = EvaluationVerdict.INFRASTRUCTURE_TIMEOUT
+                run_result = BenchmarkRunResult(
+                    run_id=f"watchdog-timeout-{task_id}",
+                    task_id=task_id,
+                    workflow=trial.get("workflow") or "UNKNOWN_WORKFLOW",
+                    system_type=system,
+                    seed=seed,
+                    fault_mode=fault_mode,
+                    is_transient=is_transient,
+                    claimed_completion=False,
+                    ground_truth_persisted=False,
+                    verdict=verdict,
+                    reference_id=None,
+                    steps_executed=0,
+                    duration_ms=trial_timeout * 1000.0,
+                    summary=f"Task deadline watchdog expired: execution exceeded {trial_timeout}s cap (process tree killed by watchdog)",
+                    is_verified=False,
+                    infrastructure_failure=True,
+                    infrastructure_error_type="watchdog_timeout"
+                )
+                print("[ORCHESTRATOR] Respawning fresh persistent browser worker process...")
+                worker_proc, task_q, result_q = _spawn_browser_worker()
+
             results_list.append(run_result)
             executed_map[trial_key] = run_result
             t_elapsed = time.perf_counter() - t_start
@@ -1376,6 +1601,13 @@ def run_batch_orchestrator(
                     os.fsync(f_jsonl.fileno())
                 except OSError:
                     pass
+
+            # Print milestone notification every 25 trials
+            if len(results_list) % 25 == 0 or len(results_list) == total_trials:
+                pct = (len(results_list) / total_trials) * 100.0
+                print(f"\n============================================================", flush=True)
+                print(f"[PROGRESS MILESTONE] {len(results_list)}/{total_trials} trials completed ({pct:.1f}%)", flush=True)
+                print(f"============================================================\n", flush=True)
 
             # 2. Update aggregate JSON periodically (every 10 trials) or when complete
             if len(results_list) % 10 == 0 or len(results_list) == total_trials:
@@ -1412,10 +1644,72 @@ def run_batch_orchestrator(
         return payload
 
     finally:
-        proc.terminate()
-        proc.join(timeout=3)
-        if proc.is_alive():
-            proc.kill()
+        worker_pid = worker_proc.pid if worker_proc else None
+        server_pid = proc.pid if proc else None
+        try:
+            task_q.put(None)
+            if worker_proc:
+                worker_proc.join(timeout=2.0)
+        except Exception:
+            pass
+        if worker_pid:
+            _kill_process_tree(worker_pid)
+            if worker_proc and worker_proc.is_alive():
+                try:
+                    worker_proc.kill()
+                except Exception:
+                    pass
+        if server_pid:
+            _kill_process_tree(server_pid)
+            if proc and proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=1.0)
+                if proc.is_alive():
+                    proc.kill()
+
+
+def resolve_output_filepath(
+    catalog: str = "v2",
+    profile: str = "resilience",
+    target_seeds: Optional[List[int]] = None,
+    live_model: bool = False,
+    provider: Optional[str] = None,
+    is_batch_mode: bool = True,
+    system: Optional[str] = None,
+    workflow: Optional[str] = None,
+    fault_mode: Optional[str] = None,
+    custom_output: Optional[str] = None,
+    timestamp_str: Optional[str] = None,
+) -> str:
+    """
+    Pure, deterministic filename routing helper.
+    Ensures safe, structured naming across all CLI routes and matrix modes.
+    """
+    if custom_output is not None:
+        return custom_output
+    seeds = target_seeds or [42]
+    ts = timestamp_str or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    seed_label = f"seed{seeds[0]}" if len(seeds) == 1 else f"seeds_{'_'.join(map(str, seeds))}"
+    if live_model:
+        prov = (provider or os.getenv("ZEYN_MODEL_PROVIDER", "gemini")).lower()
+        if "mistral" in prov or "codestral" in prov:
+            prefix = "live_mistral_codestral"
+        elif "groq" in prov:
+            prefix = "live_groq_gpt120b"
+        elif "nemotron" in prov:
+            prefix = "live_nemotron_30b"
+        elif "nvidia" in prov or "glm" in prov:
+            prefix = "glm53_m8"
+        else:
+            prefix = "benchmark_live_gemini"
+        return f"benchmark/results/{prefix}_{seed_label}.json"
+    elif is_batch_mode:
+        return f"benchmark/results/benchmark_{profile}_{catalog}_{seed_label}_{ts}.json"
+    else:
+        sys_name = system or "SYSTEM_B"
+        wf_name = workflow or "REGISTRATION"
+        fm_name = fault_mode or "SILENT_FAILURE"
+        return f"benchmark/results/single_{sys_name}_{wf_name}_{fm_name}_{ts}.json"
 
 
 if __name__ == "__main__":
@@ -1460,19 +1754,19 @@ if __name__ == "__main__":
     is_batch_mode = args.run_all or args.limit is not None or (args.task_id is None and args.system is None)
 
     # Route output path safely to prevent accidental overwriting
-    if args.output is None:
-        if args.live_model:
-            seed_label = f"seed{target_seeds[0]}" if len(target_seeds) == 1 else f"seeds_{'_'.join(map(str, target_seeds))}"
-            prov = (args.provider or os.getenv("ZEYN_MODEL_PROVIDER", "gemini")).lower()
-            prefix = "glm53_m8" if ("nvidia" in prov or "glm" in prov) else "benchmark_live_gemini"
-            output_file = f"benchmark/results/{prefix}_{seed_label}.json"
-        elif is_batch_mode:
-            seed_label = f"seed{target_seeds[0]}" if len(target_seeds) == 1 else f"seeds_{'_'.join(map(str, target_seeds))}"
-            output_file = f"benchmark/results/benchmark_{args.profile}_{args.catalog}_{seed_label}_{timestamp_str}.json"
-        else:
-            output_file = f"benchmark/results/single_{args.system or 'SYSTEM_B'}_{args.workflow}_{args.fault_mode}_{timestamp_str}.json"
-    else:
-        output_file = args.output
+    output_file = resolve_output_filepath(
+        catalog=args.catalog,
+        profile=args.profile,
+        target_seeds=target_seeds,
+        live_model=args.live_model,
+        provider=args.provider,
+        is_batch_mode=is_batch_mode,
+        system=args.system,
+        workflow=args.workflow,
+        fault_mode=args.fault_mode,
+        custom_output=args.output,
+        timestamp_str=timestamp_str,
+    )
 
     full_matrix = build_benchmark_matrix(
         profile=args.profile,
@@ -1532,7 +1826,9 @@ if __name__ == "__main__":
             "layout_variant": args.layout_variant,
             "seed": args.seed,
             "system": chosen_system,
-            "live_model": args.live_model
+            "live_model": args.live_model,
+            "provider": args.provider,
+            "model": args.model
         }
         try:
             run_batch_orchestrator(

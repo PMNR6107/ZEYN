@@ -75,6 +75,34 @@ class EmployeeProfileUpdate(MockBase):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class AuditMailboxRecord(MockBase):
+    __tablename__ = "audit_mailbox_records"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    message_id = Column(String(64), unique=True, index=True, nullable=False)
+    recipient = Column(String(255), nullable=False)
+    sender = Column(String(255), nullable=False)
+    subject = Column(String(255), nullable=False)
+    body = Column(String(2000), nullable=False)
+    status = Column(String(64), default="DISPATCH_VERIFIED", nullable=False)
+    payload_checksum = Column(String(64), nullable=True)
+    received_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class CalendarEventRecord(MockBase):
+    __tablename__ = "calendar_event_records"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(String(64), unique=True, index=True, nullable=False)
+    title = Column(String(255), nullable=False)
+    start_time = Column(String(64), nullable=False)
+    end_time = Column(String(64), nullable=False)
+    attendees = Column(String(1000), nullable=False)
+    location = Column(String(255), default="Virtual / Zoom", nullable=False)
+    status = Column(String(64), default="CONFIRMED", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 ALLOWED_DEPARTMENTS = ["Engineering", "Sales", "Marketing", "Operations", "HR", "Finance"]
 
 
@@ -142,8 +170,8 @@ def get_mock_session(db_url: str = None) -> Session:
 
 def reset_mock_db(db_url: str = None) -> int:
     """
-    Purges all rows from vendor_applications and employee_profile_updates to ensure total
-    database isolation between benchmark trial batches.
+    Purges all rows from vendor_applications, employee_profile_updates, audit_mailbox_records,
+    and calendar_event_records to ensure total database isolation between benchmark trial batches.
     Maintains directory lookup data (employees) and re-seeds if empty.
     Returns total number of mutation rows deleted.
     """
@@ -151,9 +179,11 @@ def reset_mock_db(db_url: str = None) -> int:
     try:
         deleted_v = session.query(VendorApplication).delete()
         deleted_e = session.query(EmployeeProfileUpdate).delete()
+        deleted_m = session.query(AuditMailboxRecord).delete()
+        deleted_c = session.query(CalendarEventRecord).delete()
         seed_employees_if_empty(session)
         session.commit()
-        return deleted_v + deleted_e
+        return deleted_v + deleted_e + deleted_m + deleted_c
     except Exception as e:
         session.rollback()
         raise e

@@ -23,8 +23,9 @@ from src.zeyn.tools.browser import OpenPageTool, TypeTool, ClickTool, StatusLook
 
 def test_nvidia_gateway_initialization():
     """Verifies default configuration and environment variable loading."""
+    expected_model = os.getenv("NVIDIA_MODEL_NAME", "z-ai/glm-5.3")
     gw = NvidiaGateway(mock_mode=True)
-    assert gw.model_name == "z-ai/glm-5.3"
+    assert gw.model_name == expected_model
     assert gw.base_url == "https://integrate.api.nvidia.com/v1"
     assert gw.reasoning_effort in ["low", "high", "max"]
 

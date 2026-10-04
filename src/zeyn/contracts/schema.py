@@ -65,6 +65,8 @@ class GoalContract(BaseModel):
     forbidden_actions: List[str] = Field(default_factory=list)
     success_conditions: List[SuccessCondition] = Field(default_factory=list)
     evidence_requirements: List[EvidenceRequirement] = Field(default_factory=list)
+    workflow: Optional[str] = None
+    parameters: Dict[str, Any] = Field(default_factory=dict)
 
     def validate_contract(self) -> bool:
         """

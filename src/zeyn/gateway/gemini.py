@@ -30,6 +30,16 @@ class GeminiGateway(BaseModelGateway):
         self.openrouter_key = raw_or_key.strip("'\"") if raw_or_key else None
         self.model_name = model_name
         self.mock_mode = mock_mode or (not self.openrouter_key and (not self.api_key or self.api_key == "your_gemini_api_key_here"))
+        self.telemetry = {
+            "provider": "openrouter",
+            "model": self.model_name,
+            "total_calls": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "total_latency_ms": 0.0,
+            "last_error": None
+        }
 
     def propose_action(
         self,
@@ -77,6 +87,13 @@ class GeminiGateway(BaseModelGateway):
             "  * #reference_id: text input for application reference ID (TYPE if empty)\n"
             "  * #ack_revocation: checkbox acknowledging cancellation (CLICK to check)\n"
             "  * #btn-cancel-app: confirm cancellation button (CLICK with is_submit_action=true)\n\n"
+            "- Employee Profile Update (/portal/employee-update):\n"
+            "  * #employee_id: number input for target employee ID (e.g. 1001) (TYPE)\n"
+            "  * #department: dropdown select or text input for department (Engineering, Sales, Marketing, Operations, HR, Finance) (TYPE)\n"
+            "  * #effective_date: date input for effective date (format: YYYY-MM-DD) (TYPE)\n"
+            "  * #manager_email: text input for authorizing manager email (TYPE)\n"
+            "  * #notes: textarea for transfer justification (TYPE)\n"
+            "  * #btn-update-profile: submit button (CLICK with is_submit_action=true)\n\n"
             "Rules:\n"
             "1. If no actions executed yet (step 0), call OPEN_PAGE with target_url.\n"
             "2. Fill required inputs and click checkboxes.\n"
@@ -124,7 +141,7 @@ class GeminiGateway(BaseModelGateway):
         openrouter_key = self.openrouter_key or os.getenv("OPENROUTER_API_KEY", "").strip("'\"")
         if openrouter_key:
             or_model = self.model_name
-            if not or_model.startswith("google/"):
+            if "/" not in or_model and not or_model.startswith("google/"):
                 or_model = f"google/{or_model}"
 
             headers = {
@@ -144,18 +161,31 @@ class GeminiGateway(BaseModelGateway):
             import time
             for attempt in range(3):
                 try:
+                    t_start = time.perf_counter()
                     with httpx.Client(timeout=25.0) as client:
                         resp = client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=or_payload)
+                    duration_ms = (time.perf_counter() - t_start) * 1000.0
+                    self.telemetry["total_calls"] += 1
+                    self.telemetry["total_latency_ms"] += duration_ms
                     if resp.status_code == 200:
-                        content = resp.json()["choices"][0]["message"]["content"]
-                        return self._clean_and_parse_action(content)
+                        data = resp.json()
+                        usage = data.get("usage", {})
+                        self.telemetry["prompt_tokens"] += usage.get("prompt_tokens", 0)
+                        self.telemetry["completion_tokens"] += usage.get("completion_tokens", 0)
+                        self.telemetry["total_tokens"] += usage.get("total_tokens", 0)
+                        msg = data.get("choices", [{}])[0].get("message", {})
+                        content = msg.get("content")
+                        reasoning = msg.get("reasoning")
+                        return self._clean_and_parse_action(content, reasoning_text=reasoning)
                     elif resp.status_code in [429, 502, 503, 504]:
                         time.sleep(1.5 * (attempt + 1))
                         continue
                     else:
                         print(f"[GeminiGateway] OpenRouter HTTP {resp.status_code}: {resp.text[:150]}")
+                        self.telemetry["last_error"] = f"HTTP {resp.status_code}: {resp.text[:100]}"
                         break
                 except Exception as e:
+                    self.telemetry["last_error"] = str(e)
                     if attempt < 2:
                         time.sleep(1.0)
                         continue
@@ -183,8 +213,11 @@ class GeminiGateway(BaseModelGateway):
 
         return self._mock_propose_action(contract, history, available_tools)
 
-    def _clean_and_parse_action(self, text: str) -> ProposedAction:
-        clean_text = text.strip()
+    def _clean_and_parse_action(self, text: Optional[str], reasoning_text: Optional[str] = None) -> ProposedAction:
+        clean_text = (text or "").strip()
+        if not clean_text and reasoning_text:
+            clean_text = reasoning_text.strip()
+
         # Safe extraction for markdown-wrapped JSON or text with code blocks
         json_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", clean_text)
         if json_match:

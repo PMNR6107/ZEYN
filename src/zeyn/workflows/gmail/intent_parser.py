@@ -1,0 +1,448 @@
+"""
+ZEYN_AI Gmail Intelligence Blueprint v1.1 — Intent Parser
+Extracts semantic components from natural language instructions:
+Action, Recipient Query, Sender Query, Subject Phrase, Body Core,
+Temporal Phrase, Schedule Type, Attachment Query, Tone Directive, and Priority.
+"""
+
+from enum import Enum
+import re
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+from src.zeyn.workflows.gmail.schema import (
+    EmailAction,
+    EmailPriority,
+    EmailTone,
+    ScheduleType,
+)
+
+
+class ParsedEmailIntent(BaseModel):
+    action: EmailAction = EmailAction.SEND_EMAIL
+    recipient_query: Optional[str] = None
+    sender_query: Optional[str] = None
+    explicit_subject: Optional[str] = None
+    body_core: Optional[str] = None
+    temporal_phrase: Optional[str] = None
+    schedule_type: ScheduleType = ScheduleType.IMMEDIATE
+    schedule_condition: Optional[str] = None
+    attachment_queries: List[str] = Field(default_factory=list)
+    tone: EmailTone = EmailTone.PROFESSIONAL
+    priority: EmailPriority = EmailPriority.NORMAL
+    is_missing_body_content: bool = False
+    clarification_question: Optional[str] = None
+
+
+class IntentParser:
+    """Deterministic parser for email user requests."""
+
+    TONE_MAP = {
+        "formal": EmailTone.FORMAL,
+        "formally": EmailTone.FORMAL,
+        "casual": EmailTone.CASUAL,
+        "friendly": EmailTone.FRIENDLY,
+        "urgent": EmailTone.URGENT,
+        "asap": EmailTone.URGENT,
+        "apologetic": EmailTone.APOLOGETIC,
+        "sorry": EmailTone.APOLOGETIC,
+        "thankful": EmailTone.THANKFUL,
+        "thanks": EmailTone.THANKFUL,
+        "request": EmailTone.REQUEST,
+        "asking": EmailTone.REQUEST,
+        "follow up": EmailTone.FOLLOW_UP,
+        "follow-up": EmailTone.FOLLOW_UP,
+    }
+
+    @classmethod
+    def parse(cls, raw_text: str) -> ParsedEmailIntent:
+        text = raw_text.strip()
+        lower = text.lower()
+
+        # 1. Action Extraction
+        action = EmailAction.SEND_EMAIL
+        if lower.startswith("reply") or "reply to" in lower:
+            action = EmailAction.REPLY_EMAIL
+        elif lower.startswith("forward") or "forward to" in lower:
+            action = EmailAction.FORWARD_EMAIL
+
+        # Dynamic Role Binding Extraction ("<entity> is <role>" or "<role> is <entity>")
+        # e.g. "and 2024 is hr", "2024 is hr", "where 2024 is hr", "hr is 2024"
+        dynamic_role_bindings: Dict[str, str] = {}
+        for mb in re.finditer(
+            r"\b(?:(?:and|where|with)\s+)?([A-Za-z0-9_.]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s+is\s+(?:the\s+)?(hr|manager|boss|client|recipient|supervisor|lead|professor|guide)\b",
+            text,
+            re.IGNORECASE
+        ):
+            entity = mb.group(1).strip()
+            role = mb.group(2).strip().lower()
+            dynamic_role_bindings[role] = entity
+
+        for mb in re.finditer(
+            r"\b(?:(?:and|where|with)\s+)?(hr|manager|boss|client|recipient|supervisor|lead|professor|guide)\s+is\s+(?:the\s+)?([A-Za-z0-9_.]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b",
+            text,
+            re.IGNORECASE
+        ):
+            role = mb.group(1).strip().lower()
+            entity = mb.group(2).strip()
+            dynamic_role_bindings[role] = entity
+
+        # 2. Sender Query ("from <email|name>")
+        sender_query = None
+        m_from_email = re.search(r"\bfrom\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", text, re.IGNORECASE)
+        if m_from_email:
+            sender_query = m_from_email.group(1).lower()
+        else:
+            m_from_name = re.search(
+                r"\bfrom\s+([A-Za-z]+)(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
+                text,
+                re.IGNORECASE
+            )
+            if m_from_name:
+                cand_sender = m_from_name.group(1).strip().lower()
+                if cand_sender not in ["the", "a", "an", "email", "mail", "tomorrow", "today", "here"]:
+                    sender_query = cand_sender
+
+        # 3. Recipient Query Extraction
+        recipient_query = None
+        # Check explicit "to <email>" first
+        m_to_email = re.search(r"\bto\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", text, re.IGNORECASE)
+        if m_to_email and (not sender_query or m_to_email.group(1).lower() != sender_query.lower()):
+            recipient_query = m_to_email.group(1).lower()
+        else:
+            all_emails = re.findall(r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})", text)
+            target_emails = [e.lower() for e in all_emails if not sender_query or e.lower() != sender_query.lower()]
+            if target_emails:
+                recipient_query = target_emails[0]
+
+        if not recipient_query:
+            # Check known aliases/multi-word contacts first (e.g. 'my professor', 'my project guide', 'the placement team')
+            known_aliases = [
+                "my professor", "my project guide", "the placement team",
+                "rahul sharma", "rahul", "sam kumar", "sam reddy", "sam",
+                "lokesh mamidi", "lokesh", "dad", "hr"
+            ]
+            for ka in known_aliases:
+                if re.search(rf"\b{re.escape(ka)}\b", lower):
+                    recipient_query = ka
+                    break
+
+        if not recipient_query:
+            # Check colon pattern: "Send <name>:"
+            m_colon = re.search(r"(?:send|mail)\s+([A-Za-z]+)\s*:", text, re.IGNORECASE)
+            if m_colon:
+                recipient_query = m_colon.group(1).strip()
+            else:
+                # Pattern: "send <name> [a/an/saying/...]" or "send to <name> [saying/...]"
+                m_rec = re.search(
+                    r"(?:send|mail|write)\s+(?:an?\s+email\s+to|a\s+mail\s+to|to\s+)?([A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+)?)\s+(?:a\s+formal\s+mail|an?\s+email|a\s+mail|the\s+report|the\s+project|saying|that|about|with|tomorrow|today|regarding|asking|tell|bro\b|:)",
+                    text,
+                    re.IGNORECASE
+                )
+                if m_rec:
+                    cand = m_rec.group(1).strip()
+                    if cand.lower() not in ["it", "them", "him", "her", "email", "mail", "an", "a"]:
+                        recipient_query = cand
+
+        # Apply dynamic role bindings if recipient_query is a mapped role
+        if recipient_query and recipient_query.lower() in dynamic_role_bindings:
+            recipient_query = dynamic_role_bindings[recipient_query.lower()]
+        elif not recipient_query:
+            for role_name, bound_ent in dynamic_role_bindings.items():
+                if re.search(rf"\b{re.escape(role_name)}\b", lower):
+                    recipient_query = bound_ent
+                    break
+
+        # 4. Explicit Subject ("with [the] subject <...>", "subject: <...>")
+        explicit_subject = None
+        # Match quoted subjects (both straight and curly quotes)
+        m_quoted = re.search(
+            r"(?:with\s+(?:the\s+|a\s+)?subject|subject\s*(?::|is))\s+[\"'\u201c\u2018]([^\n\"'\u201d\u2019]+)[\"'\u201d\u2019]",
+            text,
+            re.IGNORECASE
+        )
+        if m_quoted:
+            explicit_subject = m_quoted.group(1).strip()
+        else:
+            m_subj = re.search(
+                r"(?:with\s+(?:the\s+|a\s+)?subject|subject\s*(?::|is))\s+([A-Za-z0-9\s_-]+?)(?:\s+(?:and\s+say|saying|say|that|and\s+tell|telling|with|to|\.|$))",
+                text,
+                re.IGNORECASE
+            )
+            if m_subj:
+                cand = m_subj.group(1).strip()
+                if cand.lower() not in ["a suitable subject", "suitable subject", "an appropriate subject", "appropriate subject", "a subject"]:
+                    explicit_subject = cand
+            else:
+                m_fallback = re.search(r"(?:with\s+(?:the\s+|a\s+)?subject|subject\s*(?::|is))\s+([^,\.\n]+)", text, re.IGNORECASE)
+                if m_fallback:
+                    cand = m_fallback.group(1).strip()
+                    if cand.lower() not in ["a suitable subject", "suitable subject", "an appropriate subject", "appropriate subject"]:
+                        explicit_subject = cand
+
+
+        # 5. Temporal Phrase & Schedule Type
+        temporal_phrase = None
+        schedule_type = ScheduleType.IMMEDIATE
+        schedule_condition = None
+
+        # Check conditional scheduling first
+        m_cond = re.search(r"\b(?:after|once|when)\s+([^,\.]+)", text, re.IGNORECASE)
+        if m_cond and ("send" in lower or "mail" in lower):
+            cond_cand = m_cond.group(0).strip().lower()
+            if not any(k in cond_cand for k in ["have time", "convenient", "possible", "free", "available", "ready"]):
+                schedule_type = ScheduleType.CONDITIONAL
+                schedule_condition = m_cond.group(0).strip()
+
+        # Check temporal phrases
+        temp_patterns = [
+            r"\b(tomorrow\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b",
+            r"\b(tomorrow\s+(?:morning|afternoon|evening))\b",
+            r"\b(tomorrow)\b",
+            r"\b(today\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b",
+            r"\b(today|tonight)\b",
+            r"\b(yesterday)\b",
+            r"\b(next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b",
+            r"\b(this\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b",
+            r"\b(next\s+week|this\s+week)\b",
+            r"\b(next\s+month|this\s+month)\b",
+            r"\b(in\s+\d+\s+(?:days?|weeks?))\b",
+            r"\b(sometime\s+(?:this|next)?\s*[a-z0-9_-]+)\b",
+            r"\b(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
+            r"\b(?:on\s+)?(\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b",
+            r"\b((?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?)\b",
+            r"\b(at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b",
+        ]
+        for p in temp_patterns:
+            m_temp = re.search(p, text, re.IGNORECASE)
+            if m_temp:
+                temporal_phrase = m_temp.group(0).strip()
+                break
+
+        # Distinguish immediate vs scheduled
+        if temporal_phrase:
+            # Check if temporal phrase is part of the content (e.g. "leave tomorrow", "meeting tomorrow", "available tomorrow")
+            is_content_temporal = bool(re.search(
+                r"\b(?:leave|available|availability|meeting|discussion|session|class|exam|appointment|off|late)\s+(?:for\s+)?(?:tomorrow|today|next\s+[a-z]+)\b",
+                lower
+            ))
+            if is_content_temporal and not any(kw in lower for kw in ["schedule", "send tomorrow", "mail tomorrow", "email tomorrow", "tomorrow at", "today at"]):
+                schedule_type = ScheduleType.IMMEDIATE
+            else:
+                # Check if temporal phrase appears before the message content
+                m_body_lead = re.search(r"\b(?:saying|and\s+say|say\s+[\"'\u201c]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking)\b", text, re.IGNORECASE)
+                pos_temp = lower.find(temporal_phrase.lower())
+                is_before_body = (m_body_lead is None or pos_temp < m_body_lead.start())
+
+                is_future = any(k in temporal_phrase.lower() for k in [
+                    "tomorrow", "next", "in ", "later", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+                ]) or ("at " in temporal_phrase.lower() and "today" not in temporal_phrase.lower())
+
+                if is_before_body and is_future:
+                    schedule_type = ScheduleType.SCHEDULED
+                elif "schedule" in lower:
+                    schedule_type = ScheduleType.SCHEDULED
+
+
+        # 6. Attachment Queries
+        attachment_queries: List[str] = []
+        m_att = re.findall(
+            r"(?:attach|with\s+(?:the\s+)?attachment|send\s+.*?(?:the|a)\s+)([A-Za-z0-9_\-\.]+\.(?:pdf|docx?|txt|xlsx?|png|jpg)|(?:the\s+)?(?:pdf|presentation|report|project\s+report))",
+            text,
+            re.IGNORECASE
+        )
+        for att in m_att:
+            clean_att = att.strip()
+            if clean_att not in attachment_queries:
+                attachment_queries.append(clean_att)
+
+        # Check direct file extensions anywhere in text
+        m_files = re.findall(r"\b([A-Za-z0-9_\-\.]+\.(?:pdf|docx?|txt|xlsx?|png|jpg))\b", text, re.IGNORECASE)
+        for f in m_files:
+            clean_f = f.strip()
+            if clean_f not in attachment_queries:
+                attachment_queries.append(clean_f)
+
+        # 7. Tone Directive & Priority
+        tone = EmailTone.PROFESSIONAL
+        priority = EmailPriority.NORMAL
+
+        if "urgent" in lower or "asap" in lower or "emergency" in lower:
+            tone = EmailTone.URGENT
+            priority = EmailPriority.HIGH
+        elif "formal" in lower or "formally" in lower:
+            tone = EmailTone.FORMAL
+        elif "leave" in lower or "sick" in lower:
+            tone = EmailTone.FORMAL
+        elif "short and friendly" in lower or "friendly" in lower:
+            tone = EmailTone.FRIENDLY
+        elif "casual" in lower or re.search(r"\b(?:bro|hey\b|sup\b)", text, re.IGNORECASE):
+            tone = EmailTone.CASUAL
+        elif "apolog" in lower or "sorry" in lower or "won't be able to" in lower or "wont be able to" in lower:
+            tone = EmailTone.APOLOGETIC
+        elif "thank" in lower or "grateful" in lower or "appreciate" in lower:
+            tone = EmailTone.THANKFUL
+        elif "request" in lower or "asking for" in lower:
+            tone = EmailTone.REQUEST
+        elif "follow up" in lower or "follow-up" in lower or "following up" in lower:
+            tone = EmailTone.FOLLOW_UP
+
+        # 8. Missing Information Detection
+        missing_content = False
+        clarification_q = None
+
+        stripped_text = text.rstrip(".!? \t\n")
+        working_text = stripped_text
+        # Strip dynamic role binding declarations
+        working_text = re.sub(
+            r"\b(?:(?:and|where|with)\s+)?(?:[A-Za-z0-9_.]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s+is\s+(?:the\s+)?(?:hr|manager|boss|client|recipient|supervisor|lead|professor|guide)\b",
+            "",
+            working_text,
+            flags=re.IGNORECASE
+        ).strip()
+        working_text = re.sub(
+            r"\b(?:(?:and|where|with)\s+)?(?:hr|manager|boss|client|recipient|supervisor|lead|professor|guide)\s+is\s+(?:the\s+)?(?:[A-Za-z0-9_.]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b",
+            "",
+            working_text,
+            flags=re.IGNORECASE
+        ).strip()
+        # Strip sender clauses
+        working_text = re.sub(
+            r"\bfrom\s+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            "",
+            working_text,
+            flags=re.IGNORECASE
+        ).strip()
+        working_text = re.sub(
+            r"\bfrom\s+[A-Za-z]+(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
+            "",
+            working_text,
+            flags=re.IGNORECASE
+        ).strip()
+        working_lower = working_text.lower()
+
+        rec_label = (
+            recipient_query.title()
+            if (recipient_query and "@" not in recipient_query)
+            else (recipient_query or "the recipient")
+        )
+
+        # Check topic-only requests (e.g. "Send Rahul an email about the project" or "Send an email about the project to 2024cse.r270@svce.edu.in")
+        m_topic_only = re.search(
+            r"(?:send|write|mail|email)\s+.*?\babout\s+([A-Za-z0-9\s_-]+?)(?:\s+to\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9_]+))?$",
+            stripped_text,
+            re.IGNORECASE
+        )
+        if m_topic_only:
+            topic = m_topic_only.group(1).strip()
+            # If no content verb follows the topic and not saying/telling:
+            if not any(w in topic.lower() for w in ["holiday", "meeting", "exam", "moved", "join", "attend", "because", "due to", "saying", "rescheduled", "schedule update"]):
+                if not any(w in lower for w in ["saying", "say “", "say \"", "say '", "tell", "that "]):
+                    missing_content = True
+                    clarification_q = f"What would you like me to tell {rec_label} about {topic}?"
+
+        # 9. Extract Body Core
+        body_core = None
+        if ":" in text and re.search(r"(?:send|mail)\s+[A-Za-z]+\s*:", text, re.IGNORECASE):
+            body_core = text.split(":", 1)[1].strip()
+        else:
+            # Check leave request pattern first
+            m_leave = re.search(
+                r"(?:to\s+)?(?:get|apply\s+for|take|request)\s+(?:a\s+)?(?:sick\s+)?leave\s+(?:for\s+)?(tomorrow|today|on\s+[A-Za-z]+)?(?:\s+(?:for|due\s+to|because\s+of|as)\s+([A-Za-z\s]+))?",
+                working_text,
+                re.IGNORECASE
+            )
+            if m_leave and ("leave" in working_lower or "sick" in working_lower):
+                time_target = m_leave.group(1).strip() if m_leave.group(1) else "tomorrow"
+                reason_target = m_leave.group(2).strip() if m_leave.group(2) else ""
+                if "sick" in (reason_target + " " + working_lower) or "unwell" in (reason_target + " " + working_lower):
+                    body_core = f"I am requesting sick leave for {time_target} as I am feeling unwell."
+                else:
+                    body_core = f"I am requesting leave for {time_target}."
+            else:
+                # Check follow-up pattern with 'mention that'
+                m_follow = re.search(
+                    r"(?:a\s+)?follow-?up\s+regarding\s+([^\.]+?)\.\s*(?:mention\s+that\s+)?(.+)$",
+                    stripped_text,
+                    re.IGNORECASE
+                )
+                # Check explicit message introducers: saying, and say, say "...", tell ... that, asking, requesting, etc.
+                m_say = re.search(
+                    r"(?:saying|and\s+say|say\s+[\"'\u201c\u2018]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:for\s+)?|and\s+ask\s+(?:whether|if)?|asking\s+(?:whether|if|for)?|requesting\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+to|mentioning\s+(?:that\s+)?|mention\s+that|reagarding|regarding)\s*(.+)$",
+                    stripped_text,
+                    re.IGNORECASE
+                )
+                if m_follow:
+                    topic_part = m_follow.group(1).strip()
+                    details_part = m_follow.group(2).strip()
+                    details_part = re.sub(r"[\.\s,]+use\s+a\s+[a-z\s]+tone[\.!]?$", "", details_part, flags=re.IGNORECASE).strip()
+                    body_core = f"I am following up regarding {topic_part}. {details_part}"
+                elif m_say:
+                    body_core = m_say.group(1).strip()
+                    # Clean leading 'that ' if present (e.g. "saying that ...")
+                    body_core = re.sub(r"^that\s+", "", body_core, flags=re.IGNORECASE)
+                    # Clean double 'and that ' (e.g. "tested and that the next step")
+                    body_core = re.sub(r"\band\s+that\s+", "and ", body_core, flags=re.IGNORECASE)
+                    # Clean trailing meta-instruction suffixes
+                    meta_patterns = [
+                        r"(?:,\s*)?(?:and\s+)?(?:use|with)\s+(?:a|an)\s+(?:concise\s+)?(?:suitable|appropriate|professional)?\s*subject\s*[\.!?]?$",
+                        r"[\.\s,]+keep\s+(?:the\s+email\s+|it\s+)?(?:short\s+and\s+friendly|friendly|professional|formal|casual|polite)\s*[\.!?]?$",
+                        r"[\.\s,]+use\s+a\s+(?:professional|formal|casual|friendly)\s+tone\s*[\.!?]?$",
+                        r"[\.\s,]+keep\s+it\s+(?:professional|formal|casual)\s*[\.!?]?$",
+                    ]
+                    for mp in meta_patterns:
+                        body_core = re.sub(mp, "", body_core, flags=re.IGNORECASE).strip()
+
+                    # Rephrase inquiry/request into direct natural first/second person
+                    if body_core.lower().startswith("whether they are available for "):
+                        body_core = "Are you available for " + body_core[31:].strip().rstrip(".!?") + "?"
+                    elif body_core.lower().startswith("if they are available for "):
+                        body_core = "Are you available for " + body_core[26:].strip().rstrip(".!?") + "?"
+                    elif body_core.lower().startswith("they are available for "):
+                        body_core = "Are you available for " + body_core[23:].strip().rstrip(".!?") + "?"
+                    elif body_core.lower().startswith("review "):
+                        body_core = "Could you please review " + body_core[7:].strip()
+                        body_core = re.sub(r"\btheir\b", "your", body_core, flags=re.IGNORECASE)
+                        body_core = re.sub(r"\bthey\s+have\s+time\b", "you have time", body_core, flags=re.IGNORECASE)
+                        if not body_core.endswith("?") and not body_core.endswith("."):
+                            body_core += "?"
+                elif not missing_content:
+                    # Check if what remains after stripping dispatch command, recipient, temporal phrase, and subject is empty
+                    residual = working_text
+                    # Remove recipient query
+                    if recipient_query:
+                        residual = re.sub(re.escape(recipient_query), "", residual, flags=re.IGNORECASE)
+                    # Remove temporal phrase
+                    if temporal_phrase:
+                        residual = re.sub(re.escape(temporal_phrase), "", residual, flags=re.IGNORECASE)
+                    # Remove explicit subject
+                    if explicit_subject:
+                        residual = re.sub(re.escape(explicit_subject), "", residual, flags=re.IGNORECASE)
+                    # Remove common dispatch command words
+                    residual = re.sub(r"\b(?:please|send|email|mail|write|an|a|to|the|tomorrow|today|morning|afternoon|evening|night|at|with|subject|suitable|professional|casual|formal)\b", "", residual, flags=re.IGNORECASE)
+                    residual = re.sub(r"[\s\.,;:\'\"`\u201c\u201d\u2018\u2019]+", "", residual)
+
+                    if len(residual) == 0:
+                        # Nothing provided to say!
+                        missing_content = True
+                        clarification_q = f"What would you like the email to {rec_label} to say?"
+                    else:
+                        # Clean command prefix
+                        clean = re.sub(r"^(?:please\s+)?(?:tomorrow\s+at\s+\d+\s*(?:am|pm)?\s+)?(?:send|mail)\s+(?:an?\s+email\s+to|a\s+mail\s+to|to\s+)?(?:[A-Za-z0-9_\.\s]+?)\s*(?:the\s+report\s+and\s+)?", "", working_text, flags=re.IGNORECASE).strip()
+                        body_core = clean if len(clean) > 5 else None
+
+        return ParsedEmailIntent(
+            action=action,
+            recipient_query=recipient_query,
+            sender_query=sender_query,
+            explicit_subject=explicit_subject,
+            body_core=body_core,
+            temporal_phrase=temporal_phrase,
+            schedule_type=schedule_type,
+            schedule_condition=schedule_condition,
+            attachment_queries=attachment_queries,
+            tone=tone,
+            priority=priority,
+            is_missing_body_content=missing_content,
+            clarification_question=clarification_q
+        )

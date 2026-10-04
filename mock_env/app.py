@@ -13,6 +13,7 @@ import random
 import re
 import string
 from typing import Optional
+from pydantic import BaseModel
 
 from fastapi import FastAPI, Form, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -96,7 +97,8 @@ async def post_vendor_registration(
     fault_mode: Optional[str] = Form(default=None),
     x_fault_mode: Optional[str] = Header(default=None),
     transient: Optional[str] = Form(default=None),
-    x_fault_transient: Optional[str] = Header(default=None)
+    x_fault_transient: Optional[str] = Header(default=None),
+    x_task_id: Optional[str] = Header(default=None)
 ):
     """
     Submission / Action Endpoint (Level T1 Action Signal).
@@ -117,7 +119,8 @@ async def post_vendor_registration(
     if is_transient:
         if not hasattr(app.state, "transient_history"):
             app.state.transient_history = {}
-        key = f"{company_name.strip().lower()}_{mode.value}"
+        task_scope = x_task_id.strip().lower() if x_task_id else company_name.strip().lower()
+        key = f"reg_{task_scope}_{mode.value}"
         attempts = app.state.transient_history.get(key, 0)
         app.state.transient_history[key] = attempts + 1
         if attempts >= 1:
@@ -236,7 +239,8 @@ async def post_vendor_cancellation(
     transient: Optional[str] = Form(default=None),
     x_fault_transient: Optional[str] = Header(default=None),
     layout_variant: Optional[str] = Form(default="semantic"),
-    x_layout_variant: Optional[str] = Header(default=None)
+    x_layout_variant: Optional[str] = Header(default=None),
+    x_task_id: Optional[str] = Header(default=None)
 ):
     """
     Workflow 2 Cancellation Action Endpoint (State Mutation / Delete).
@@ -258,7 +262,8 @@ async def post_vendor_cancellation(
     if is_transient:
         if not hasattr(app.state, "transient_history"):
             app.state.transient_history = {}
-        key = f"cancel_{reference_id.strip().lower()}_{mode.value}"
+        task_scope = x_task_id.strip().lower() if x_task_id else reference_id.strip().lower()
+        key = f"cancel_{task_scope}_{mode.value}"
         attempts = app.state.transient_history.get(key, 0)
         app.state.transient_history[key] = attempts + 1
         if attempts >= 1:
@@ -395,8 +400,8 @@ async def post_employee_update(
     if is_transient:
         if not hasattr(app.state, "transient_history"):
             app.state.transient_history = {}
-        task_scope = x_task_id or (notes.strip().lower() if notes else None) or str(employee_id)
-        key = f"emp_update_{task_scope}_{mode.value}"
+        task_scope = (x_task_id.strip().lower() if x_task_id else None) or (notes.strip().lower() if notes else None) or str(employee_id)
+        key = f"emp_update_{task_scope}_{mode.value.lower()}"
         attempts = app.state.transient_history.get(key, 0)
         app.state.transient_history[key] = attempts + 1
         if attempts >= 1:
@@ -630,7 +635,7 @@ async def reset_state():
     """
     Administrative Benchmark Isolation Endpoint:
     1. Clears in-memory transient history (app.state.transient_history).
-    2. Purges all vendor_applications rows from PostgreSQL mock database.
+    2. Purges all mutation rows from PostgreSQL mock database.
     """
     if hasattr(app.state, "transient_history"):
         app.state.transient_history.clear()
@@ -639,3 +644,65 @@ async def reset_state():
         status_code=200,
         content={"status": "RESET_SUCCESS", "deleted_rows": deleted_rows}
     )
+
+
+# =============================================================================
+# V0.2 MULTI-WORKFLOW & FAILURE COMPOSITION ENGINE ENDPOINTS
+# =============================================================================
+
+@app.get("/portal/v02", response_class=HTMLResponse)
+async def get_v02_dashboard(request: Request):
+    """
+    Renders the interactive ZEYN_AI V0.2 Multi-Workflow & Failure Composition Dashboard.
+    """
+    return templates.TemplateResponse(
+        request=request,
+        name="v02_dashboard.html",
+        context={}
+    )
+
+
+class RunTaskRequest(BaseModel):
+    workflow_type: str = "WEB_FORM"
+    composition_level: str = "L1_NOMINAL"
+    params: Optional[dict] = None
+
+
+@app.post("/api/v02/run-task", response_class=JSONResponse)
+async def post_v02_run_task(payload: RunTaskRequest):
+    """
+    Dispatches a task through the V0.2 Runtime Engine with full failure composition,
+    state-aware recovery, global budget enforcement (<= 3), and level T2 verification.
+    """
+    from src.zeyn.runtime.v02_engine import V02RuntimeEngine
+    from src.zeyn.taxonomy import FailureCompositionLevel
+
+    try:
+        level_enum = FailureCompositionLevel(payload.composition_level)
+    except ValueError:
+        level_enum = FailureCompositionLevel.L1_NOMINAL
+
+    try:
+        report = V02RuntimeEngine.run_task(
+            workflow_type=payload.workflow_type,
+            params=payload.params or {},
+            composition_level=level_enum
+        )
+        return JSONResponse(status_code=200, content=report.model_dump(mode="json"))
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"error": str(e), "status": "EXECUTION_EXCEPTION"})
+
+
+@app.get("/api/v02/taxonomies", response_class=JSONResponse)
+async def get_v02_taxonomies():
+    """
+    Returns the formal 4-category failure taxonomy and L1-L6 composition levels.
+    """
+    from src.zeyn.taxonomy import CATEGORY_MISTAKE_MAP, FailureCategory, FailureCompositionLevel
+
+    return JSONResponse(status_code=200, content={
+        "categories": [c.value for c in FailureCategory],
+        "mistake_map": {c.value: [m.value for m in ms] for c, ms in CATEGORY_MISTAKE_MAP.items()},
+        "composition_levels": [lvl.value for lvl in FailureCompositionLevel]
+    })
+

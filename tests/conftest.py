@@ -16,3 +16,11 @@ if sys.platform == "win32":
                 pass
             break
     os.environ.setdefault("PSYCOPG_IMPL", "python")
+
+
+def get_free_port() -> int:
+    """Finds an unused ephemeral port on localhost to eliminate port collisions."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
