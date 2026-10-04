@@ -326,6 +326,11 @@ class IntentParser:
             if (recipient_query and "@" not in recipient_query)
             else (recipient_query or "the recipient")
         )
+        if recipient_query and "@" in recipient_query:
+            from src.zeyn.workflows.gmail.contacts import ContactDirectory
+            c = ContactDirectory.resolve_contact(recipient_query)
+            if c:
+                rec_label = c.name.split()[0]
 
         # Check topic-only requests (e.g. "Send Rahul an email about the project" or "Send an email about the project to 2024cse.r270@svce.edu.in")
         m_topic_only = re.search(

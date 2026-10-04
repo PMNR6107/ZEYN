@@ -117,6 +117,8 @@ class EmailContentCompiler:
 
         # Review Request
         if "review" in core_lower and ("implementation" in core_lower or "feedback" in core_lower):
+            if "zeyn_ai" in core_lower or "zeyn_ai" in raw_goal.lower():
+                return "Request for ZEYN_AI Implementation Review"
             return "Request for Project Implementation Review"
 
         # ZEYN_AI / Testing / Integration
@@ -367,14 +369,20 @@ class EmailContentCompiler:
 
             # 5D. REVIEW REQUEST
             elif purpose == "review_request":
-                salutation = salutation_formal if tone == EmailTone.FORMAL else f"Hi {rec_name},"
+                salutation = salutation_formal if tone == EmailTone.FORMAL else f"Dear {rec_name},"
                 closing_tag = "Best regards," if tone == EmailTone.FORMAL else "Best,"
+                target_impl = "latest ZEYN_AI implementation" if ("zeyn_ai" in (project_topic or "").lower() or "zeyn_ai" in raw_goal.lower()) else "latest project implementation"
+                time_str = "when convenient" if "convenient" in raw_goal.lower() else "when you have time"
+                if "provide feedback" in raw_goal.lower():
+                    request_sentence = f"I am writing to respectfully request that you review the {target_impl} and provide your feedback {time_str}. We would greatly appreciate your thoughts on the work completed so far."
+                else:
+                    request_sentence = f"I am writing to respectfully request that you review the {target_impl} {time_str}. We would greatly appreciate your feedback on the work completed so far."
                 body_lines = [
                     salutation,
                     "",
                     "I hope this email finds you well.",
                     "",
-                    "I am writing to respectfully request that you review the latest project implementation when you have time. We would greatly appreciate your feedback on the work completed so far.",
+                    request_sentence,
                     "",
                     "Please feel free to share your feedback at your convenience. Thank you for your time and consideration.",
                     "",
