@@ -55,14 +55,16 @@ class GmailWorkflowExecutor:
         auto_approve: bool = False,
         fault_mode: str = "NORMAL",
         transient: bool = False,
-        force_mock: bool = False
+        force_mock: bool = False,
+        now: Optional[datetime] = None,
+        user_tz: str = "Asia/Kolkata"
     ) -> tuple[EmailDraft, str, Optional[GmailExecutionReport]]:
         """
         Stage 1: Understands goal, resolves contact, generates draft, returns review card.
         If validation requires user clarification (WAITING_FOR_USER), returns clarification request.
         If auto_approve=True, completes the full pipeline through execution and T2 verification.
         """
-        draft = GmailGoalCompiler.compile_from_natural_language(raw_goal)
+        draft = GmailGoalCompiler.compile_from_natural_language(raw_goal, now=now, user_tz=user_tz)
         canonical: Optional[CanonicalEmailContract] = getattr(draft, "canonical_contract", None)
         contract = GmailGoalCompiler.compile_contract(draft, canonical=canonical)
 

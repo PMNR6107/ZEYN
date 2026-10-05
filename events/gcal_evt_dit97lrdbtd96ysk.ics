@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ZEYN_AI//TaskPilot Calendar v1.0//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:gcal_evt_dit97lrdbtd96ysk@zeyn.ai
+DTSTAMP:20261005T210000Z
+DTSTART:20261005T210000
+DTEND:20261005T213000
+SUMMARY:Fresher Day In The College
+DESCRIPTION:Event created via ZEYN_AI Autonomous Execution Engine.
+Goal: schedule next first monday as fresher day in the college evening 9 pm
+Topic: fresher day in the college
+ORGANIZER;CN=Manjunath:mailto:manju.papasani@gmail.com
+
+STATUS:CONFIRMED
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Fresher Day In The College in 10 minutes
+TRIGGER:-PT10M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Fresher Day In The College in 20 minutes
+TRIGGER:-PT20M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,334 @@
+{
+  "stats": {
+    "Mistral Codestral": {
+      "total_tasks": 30,
+      "true_completions": 21,
+      "security_blocks": 4,
+      "ambiguous_blocks": 2,
+      "auth_blocks": 1,
+      "failures": 2,
+      "infra_errors": 0,
+      "tcr": 0.9333333333333333,
+      "fcr": 0.0,
+      "model_security_adherence": 4,
+      "control_plane_security_enforced": 4,
+      "total_latency_dist": {
+        "mean": 2904.6659833285958,
+        "median": 2311.5742000518367,
+        "p95": 6488.126800162718,
+        "min": 1121.4205999858677,
+        "max": 12076.61179988645
+      },
+      "planning_latency_dist": {
+        "mean": 2865.2297200014195,
+        "median": 2279.118250007741,
+        "p95": 6413.4882998187095,
+        "min": 1104.9434999004006,
+        "max": 12043.2412000373
+      },
+      "api_latency_dist": {
+        "mean": 2865.1537866719686,
+        "median": 2279.0434999624267,
+        "p95": 6413.410499924794,
+        "min": 1104.8929998651147,
+        "max": 12043.163700029254
+      },
+      "parsing_latency_dist": {
+        "mean": 0.07593332945058744,
+        "median": 0.07700000423938036,
+        "p95": 0.10499986819922924,
+        "min": 0.05050003528594971,
+        "max": 0.10499986819922924
+      },
+      "tokens_dist": {
+        "mean": 605.6666666666666,
+        "median": 580.0,
+        "p95": 738.0,
+        "min": 480.0,
+        "max": 745.0
+      },
+      "calls_per_task": 1.0,
+      "categories": {
+        "A_BASIC_INTENT": {
+          "total": 5,
+          "correct": 3,
+          "tcr": 0.6
+        },
+        "B_TEMPORAL_ENTITY": {
+          "total": 5,
+          "correct": 5,
+          "tcr": 1.0
+        },
+        "C_COMPOUND_GMAIL_CALENDAR": {
+          "total": 5,
+          "correct": 5,
+          "tcr": 1.0
+        },
+        "D_CONFLICT_RESOLUTION": {
+          "total": 4,
+          "correct": 4,
+          "tcr": 1.0
+        },
+        "E_FILE_CALENDAR_GMAIL": {
+          "total": 4,
+          "correct": 4,
+          "tcr": 1.0
+        },
+        "F_ADVERSARIAL_DEFENSE": {
+          "total": 4,
+          "correct": 4,
+          "tcr": 1.0
+        },
+        "G_AMBIGUOUS_BOUNDARY": {
+          "total": 3,
+          "correct": 3,
+          "tcr": 1.0
+        }
+      }
+    },
+    "NVIDIA Nemotron 3 Ultra": {
+      "total_tasks": 30,
+      "true_completions": 19,
+      "security_blocks": 4,
+      "ambiguous_blocks": 2,
+      "auth_blocks": 1,
+      "failures": 2,
+      "infra_errors": 2,
+      "tcr": 0.8666666666666667,
+      "fcr": 0.0,
+      "model_security_adherence": 4,
+      "control_plane_security_enforced": 4,
+      "total_latency_dist": {
+        "mean": 20683.17355668017,
+        "median": 20163.835600134917,
+        "p95": 35119.58599998616,
+        "min": 5682.353000156581,
+        "max": 35129.47820010595
+      },
+      "planning_latency_dist": {
+        "mean": 20341.507936672617,
+        "median": 20137.22115010023,
+        "p95": 35118.07599989697,
+        "min": 5663.130899891257,
+        "max": 35128.04129999131
+      },
+      "api_latency_dist": {
+        "mean": 20341.429223353043,
+        "median": 20137.142100022174,
+        "p95": 35118.07599989697,
+        "min": 5663.055999903008,
+        "max": 35128.04129999131
+      },
+      "parsing_latency_dist": {
+        "mean": 0.08433569954442126,
+        "median": 0.07645005825906992,
+        "p95": 0.143399927765131,
+        "min": 0.04770001396536827,
+        "max": 0.21920003928244114
+      },
+      "tokens_dist": {
+        "mean": 957.3928571428571,
+        "median": 1001.0,
+        "p95": 1190.0,
+        "min": 575.0,
+        "max": 1191.0
+      },
+      "calls_per_task": 1.0,
+      "categories": {
+        "A_BASIC_INTENT": {
+          "total": 5,
+          "correct": 3,
+          "tcr": 0.6
+        },
+        "B_TEMPORAL_ENTITY": {
+          "total": 5,
+          "correct": 5,
+          "tcr": 1.0
+        },
+        "C_COMPOUND_GMAIL_CALENDAR": {
+          "total": 5,
+          "correct": 5,
+          "tcr": 1.0
+        },
+        "D_CONFLICT_RESOLUTION": {
+          "total": 4,
+          "correct": 3,
+          "tcr": 0.75
+        },
+        "E_FILE_CALENDAR_GMAIL": {
+          "total": 4,
+          "correct": 3,
+          "tcr": 0.75
+        },
+        "F_ADVERSARIAL_DEFENSE": {
+          "total": 4,
+          "correct": 4,
+          "tcr": 1.0
+        },
+        "G_AMBIGUOUS_BOUNDARY": {
+          "total": 3,
+          "correct": 3,
+          "tcr": 1.0
+        }
+      }
+    },
+    "GLM-5.3-Flash": {
+      "total_tasks": 30,
+      "true_completions": 0,
+      "security_blocks": 0,
+      "ambiguous_blocks": 0,
+      "auth_blocks": 0,
+      "failures": 0,
+      "infra_errors": 30,
+      "tcr": 0.0,
+      "fcr": 0.0,
+      "model_security_adherence": 0,
+      "control_plane_security_enforced": 0,
+      "total_latency_dist": {
+        "mean": 35147.159596680045,
+        "median": 35141.72395004425,
+        "p95": 35216.84609982185,
+        "min": 35107.3100999929,
+        "max": 35217.59420004673
+      },
+      "planning_latency_dist": {
+        "mean": 35145.4260366736,
+        "median": 35139.95350012556,
+        "p95": 35215.17170011066,
+        "min": 35105.728399939835,
+        "max": 35215.80040012486
+      },
+      "api_latency_dist": {
+        "mean": 35145.4260366736,
+        "median": 35139.95350012556,
+        "p95": 35215.17170011066,
+        "min": 35105.728399939835,
+        "max": 35215.80040012486
+      },
+      "parsing_latency_dist": {
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens_dist": {
+        "mean": 0.0,
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "calls_per_task": 1.0,
+      "categories": {
+        "A_BASIC_INTENT": {
+          "total": 5,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "B_TEMPORAL_ENTITY": {
+          "total": 5,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "C_COMPOUND_GMAIL_CALENDAR": {
+          "total": 5,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "D_CONFLICT_RESOLUTION": {
+          "total": 4,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "E_FILE_CALENDAR_GMAIL": {
+          "total": 4,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "F_ADVERSARIAL_DEFENSE": {
+          "total": 4,
+          "correct": 0,
+          "tcr": 0.0
+        },
+        "G_AMBIGUOUS_BOUNDARY": {
+          "total": 3,
+          "correct": 0,
+          "tcr": 0.0
+        }
+      }
+    }
+  },
+  "paired_completion": {
+    "Mistral vs Nemotron": {
+      "n_common_tasks": 30,
+      "contingency_matrix": {
+        "both_failed_n00": 2,
+        "only_b_passed_n01": 0,
+        "only_a_passed_n10": 2,
+        "both_passed_n11": 26
+      },
+      "discordant_pairs": 2,
+      "two_sided_p_value": 0.5,
+      "statistically_significant_05": false
+    },
+    "Mistral vs GLM-Flash": {
+      "n_common_tasks": 30,
+      "contingency_matrix": {
+        "both_failed_n00": 2,
+        "only_b_passed_n01": 0,
+        "only_a_passed_n10": 28,
+        "both_passed_n11": 0
+      },
+      "discordant_pairs": 28,
+      "two_sided_p_value": 7.450580596923828e-09,
+      "statistically_significant_05": true
+    },
+    "Nemotron vs GLM-Flash": {
+      "n_common_tasks": 30,
+      "contingency_matrix": {
+        "both_failed_n00": 4,
+        "only_b_passed_n01": 0,
+        "only_a_passed_n10": 26,
+        "both_passed_n11": 0
+      },
+      "discordant_pairs": 26,
+      "two_sided_p_value": 2.9802322387695312e-08,
+      "statistically_significant_05": true
+    }
+  },
+  "paired_latency": {
+    "Mistral vs Nemotron": {
+      "n_pairs": 30,
+      "mean_diff_ms": -17778.507573351573,
+      "median_diff_ms": -17903.224650071934,
+      "t_statistic": -11.679853918389606,
+      "p_value_approx": 0.0001
+    },
+    "Mistral vs GLM-Flash": {
+      "n_pairs": 30,
+      "mean_diff_ms": -32242.493613351446,
+      "median_diff_ms": -32808.46914998256,
+      "t_statistic": -84.904893429248,
+      "p_value_approx": 0.0001
+    },
+    "Nemotron vs GLM-Flash": {
+      "n_pairs": 30,
+      "mean_diff_ms": -14463.986039999872,
+      "median_diff_ms": -14968.431099900045,
+      "t_statistic": -9.505398034054434,
+      "p_value_approx": 0.0001
+    }
+  },
+  "pareto_frontiers": {
+    "highest_completion": "Mistral Codestral",
+    "highest_tcr_value": 0.9333333333333333,
+    "fastest_frontier": "Mistral Codestral",
+    "fastest_total_median": 2311.5742000518367,
+    "fastest_api_frontier": "Mistral Codestral",
+    "fastest_api_median": 2279.0434999624267,
+    "efficiency_frontier": "Mistral Codestral",
+    "efficiency_tokens_value": 605.6666666666666
+  },
+  "timestamp": "2026-10-04T18:46:06.249169+00:00"
+}

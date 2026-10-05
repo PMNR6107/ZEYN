@@ -8,6 +8,7 @@ Multiple matching files must prompt the user for clarification.
 import mimetypes
 import os
 from pathlib import Path
+import re
 from typing import List, Optional, Tuple
 
 from src.zeyn.workflows.gmail.schema import ResolutionStatus, ResolvedAttachment
@@ -59,6 +60,8 @@ class AttachmentResolver:
             target_ext = ".txt"
 
         roots = search_roots if search_roots is not None else cls.ALLOWED_SEARCH_ROOTS
+        query_keywords = [w for w in re.findall(r"\w+", lower_q) if w not in {"the", "a", "an", "latest", "file", "document", "copy"}]
+
         for root in roots:
             if not root.exists():
                 continue
@@ -72,8 +75,16 @@ class AttachmentResolver:
                                 candidates.append(item)
                         elif any(v in item.name.lower() for v in [clean_q.lower(), clean_q.lower().replace(" ", "_"), clean_q.lower().replace(" ", "-")]):
                             candidates.append(item)
+                        elif query_keywords and all(kw in item.name.lower() for kw in query_keywords):
+                            candidates.append(item)
+            except Exception:
+                pass
 
-
+        # If user explicitly requested the "latest" report/file, sort candidates by modification time
+        if "latest" in lower_q and len(candidates) > 1:
+            try:
+                candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+                candidates = [candidates[0]]
             except Exception:
                 pass
 

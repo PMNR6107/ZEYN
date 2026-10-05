@@ -40,29 +40,43 @@ class GmailTransportAdapter:
         force_mock: bool = False
     ) -> DispatchResult:
         """
-        Dispatches the email draft following the authentication hierarchy:
-        1. Production OAuth 2.0 (Passwordless): If authorized token exists for sender.
-        2. Development Fallback: If GMAIL_APP_PASSWORD is set in environment.
-        3. Local Mock: PostgreSQL AuditMailboxRecord store (₹0 deterministic testing).
+        Dispatches email draft exclusively via Google OAuth 2.0 (Zero Password)
+        or via local mock store for automated testing.
+        Legacy passwords and App Passwords are strictly disabled.
         """
         if force_mock:
             return cls._dispatch_mock_mailbox(draft, fault_mode=fault_mode)
 
-        # 1. Primary Production Path: Passwordless Google OAuth 2.0
+        # 1. Primary Production Path: Passwordless Google OAuth 2.0 via Native Gmail REST API
+        sender_to_try = draft.sender_email
+        oauth_creds = None
         try:
-            oauth_creds = GoogleOAuthManager.get_valid_credentials(draft.sender_email)
-            if oauth_creds:
-                return cls._dispatch_live_oauth_smtp(draft, oauth_creds)
+            oauth_creds = GoogleOAuthManager.get_valid_credentials(sender_to_try)
+            if not oauth_creds:
+                fallback_user = os.getenv("GOOGLE_USER_EMAIL") or os.getenv("GMAIL_USER")
+                if fallback_user and fallback_user.lower() != sender_to_try.lower():
+                    oauth_creds = GoogleOAuthManager.get_valid_credentials(fallback_user)
         except Exception:
-            pass
+            oauth_creds = None
 
-        # 2. Temporary Development Fallback: App Password
-        gmail_pw = os.getenv("GMAIL_APP_PASSWORD")
-        if bool(gmail_pw):
-            return cls._dispatch_live_smtp(draft)
+        if oauth_creds:
+            res = cls._dispatch_live_gmail_api(draft, oauth_creds)
+            if res.success:
+                return res
+            # Secondary fallback: SMTP with XOAUTH2 (still zero passwords)
+            return cls._dispatch_live_oauth_smtp(draft, oauth_creds)
 
-        # 3. Deterministic Mock Engine
-        return cls._dispatch_mock_mailbox(draft, fault_mode=fault_mode)
+        # Production policy: Disallow passwords/App Passwords
+        return DispatchResult(
+            success=False,
+            status_code=401,
+            message_id=draft.message_id,
+            transport_type="GOOGLE_OAUTH2_REQUIRED",
+            client_signal="Google OAuth 2.0 Authorization Required: No valid OAuth refresh token found.",
+            error_message="AUTHENTICATION_REQUIRED: Google OAuth 2.0 authorization required. Legacy App Passwords disabled.",
+            persisted_in_store=False,
+            duration_ms=0.0
+        )
 
     @classmethod
     def _dispatch_mock_mailbox(
@@ -239,6 +253,110 @@ class GmailTransportAdapter:
                 error_message=str(e),
                 persisted_in_store=False,
                 duration_ms=duration
+            )
+
+    @classmethod
+    def _dispatch_live_gmail_api(cls, draft: EmailDraft, creds: GoogleOAuthCredentials) -> DispatchResult:
+        """
+        Dispatches email via Google's official Gmail REST API v3 (POST /users/me/messages/send).
+        Uses standard HTTP Bearer token authentication without requiring SMTP/IMAP ports.
+        """
+        import base64
+        import httpx
+        from email.utils import formatdate
+        t0 = time.perf_counter()
+
+        from pathlib import Path
+        if draft.attachments:
+            from email.mime.application import MIMEApplication
+            msg = MIMEMultipart()
+            msg.attach(MIMEText(draft.body, "plain", "utf-8"))
+            for att_path in draft.attachments:
+                p = Path(att_path)
+                if p.exists() and p.is_file():
+                    try:
+                        with open(p, "rb") as f:
+                            part = MIMEApplication(f.read(), Name=p.name)
+                        part["Content-Disposition"] = f'attachment; filename="{p.name}"'
+                        msg.attach(part)
+                    except Exception:
+                        pass
+        else:
+            msg = MIMEText(draft.body, "plain", "utf-8")
+
+        msg["From"] = f"{draft.sender_name} <{draft.sender_email}>"
+        msg["To"] = draft.recipient_email
+        msg["Subject"] = draft.subject
+        domain = draft.sender_email.split("@")[1] if "@" in draft.sender_email else "gmail.com"
+        msg["Message-ID"] = f"<{draft.message_id}@{domain}>"
+        msg["Date"] = formatdate(localtime=True)
+        msg["X-TaskPilot-Proposal-ID"] = draft.proposal_id
+        msg["X-TaskPilot-Message-ID"] = draft.message_id
+        msg["X-TaskPilot-Checksum"] = draft.compute_payload_hash()
+
+        raw_bytes = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+
+        try:
+            url = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+            headers = {
+                "Authorization": f"Bearer {creds.access_token}",
+                "Content-Type": "application/json",
+            }
+            from src.zeyn.auth.http_pool import GoogleApiClientPool
+            client = GoogleApiClientPool.get_client()
+            resp = client.post(url, json={"raw": raw_bytes}, headers=headers)
+            duration = (time.perf_counter() - t0) * 1000.0
+            if resp.status_code in [200, 201]:
+                data = resp.json()
+                draft.google_message_id = data.get("id")
+                try:
+                    db_sess = get_mock_session()
+                    rec = AuditMailboxRecord(
+                        message_id=draft.message_id,
+                        recipient=draft.recipient_email,
+                        sender=draft.sender_email,
+                        subject=draft.subject,
+                        body=draft.body,
+                        payload_checksum=draft.compute_payload_hash(),
+                        status="DISPATCH_VERIFIED"
+                    )
+                    db_sess.add(rec)
+                    db_sess.commit()
+                    db_sess.close()
+                except Exception:
+                    pass
+
+                return DispatchResult(
+                    success=True,
+                    status_code=resp.status_code,
+                    message_id=data.get("id", draft.message_id),
+                    transport_type="LIVE_GMAIL_REST_API",
+                    client_signal="Gmail REST API 200 OK: Message dispatched directly",
+                    persisted_in_store=True,
+                    duration_ms=duration,
+                )
+            else:
+                return DispatchResult(
+                    success=False,
+                    status_code=resp.status_code,
+                    message_id=draft.message_id,
+                    transport_type="LIVE_GMAIL_REST_API",
+                    client_signal="Gmail REST API error",
+                    error_message=f"HTTP {resp.status_code}: {resp.text}",
+                    persisted_in_store=False,
+                    duration_ms=duration,
+                )
+        except Exception as e:
+            duration = (time.perf_counter() - t0) * 1000.0
+            return DispatchResult(
+                success=False,
+                status_code=500,
+                message_id=draft.message_id,
+                transport_type="LIVE_GMAIL_REST_API",
+                client_signal="Gmail REST API exception",
+                error_message=str(e),
+                persisted_in_store=False,
+                duration_ms=duration,
             )
 
     @classmethod

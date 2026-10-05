@@ -61,7 +61,10 @@ class EmailValidator:
                 issues.append(f"Multiple contacts match '{rec.display_name}'. Please clarify which contact to use.")
         elif rec.resolution_status == ResolutionStatus.UNRESOLVED or not rec.email:
             is_clarification = True
-            issues.append(f"Could you please provide the email address for '{rec.display_name}'?")
+            if not rec.display_name:
+                issues.append("Who should I send it to?")
+            else:
+                issues.append(f"Could you please provide the email address for '{rec.display_name}'?")
         else:
             # Check RFC format
             if not re.match(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", rec.email):
@@ -103,6 +106,10 @@ class EmailValidator:
             return ValidationStatus.WAITING_FOR_CONDITION, [
                 f"Execution paused pending condition: '{cond_str}'. Future event must trigger action."
             ]
+        elif contract.schedule and contract.schedule.type == ScheduleType.SCHEDULED:
+            if not contract.schedule.datetime or not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", contract.schedule.datetime):
+                issues.append(f"Scheduled email requires an absolute ISO-8601 datetime, received: '{contract.schedule.datetime}'")
+                is_invalid = True
 
         # 5. Temporal Anchor Ambiguity Check
         if contract.temporal_anchor and contract.temporal_anchor.is_ambiguous:

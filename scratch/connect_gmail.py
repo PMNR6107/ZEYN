@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 if sys.platform == "win32":
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 from src.zeyn.auth.google_oauth import GoogleOAuthManager, OAuthScope
 
@@ -72,6 +72,29 @@ class OAuthCallbackHandler(BaseHTTPRequestHandler):
                 redirect_uri="http://localhost:8080/oauth/callback"
             )
             self.server.oauth_result = {"success": True, "email": creds.user_email}
+
+            # Dual-layer permanence: also persist refresh token into .env
+            if creds.refresh_token:
+                try:
+                    env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
+                    with open(env_path, "r", encoding="utf-8") as ef:
+                        env_content = ef.read()
+                    
+                    # Update or append GOOGLE_OAUTH_REFRESH_TOKEN
+                    import re
+                    if "GOOGLE_OAUTH_REFRESH_TOKEN=" in env_content:
+                        env_content = re.sub(
+                            r"GOOGLE_OAUTH_REFRESH_TOKEN=.*",
+                            f"GOOGLE_OAUTH_REFRESH_TOKEN={creds.refresh_token}",
+                            env_content
+                        )
+                    else:
+                        env_content += f"\n# Permanent Google OAuth 2.0 Offline Token\nGOOGLE_OAUTH_REFRESH_TOKEN={creds.refresh_token}\n"
+                    
+                    with open(env_path, "w", encoding="utf-8") as ef:
+                        ef.write(env_content)
+                except Exception:
+                    pass
 
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -156,7 +179,7 @@ def run_connect_flow(simulate: bool = False, sim_email: str = "manju.papasani@gm
 
     auth_url, state = GoogleOAuthManager.generate_authorization_url(
         redirect_uri="http://localhost:8080/oauth/callback",
-        scopes=GoogleOAuthManager.DEFAULT_GMAIL_SCOPES,
+        scopes=GoogleOAuthManager.ALL_WORKSPACE_SCOPES,
         login_hint=default_email
     )
 

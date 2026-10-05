@@ -10,7 +10,7 @@ import os
 import random
 import re
 import string
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 import httpx
 from pydantic import BaseModel, Field
 
@@ -59,15 +59,21 @@ class EmailDraft(BaseModel):
     recipient_name: str
     subject: str
     body: str
+    attachments: List[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     raw_goal: str
     canonical_contract: Optional[Any] = None
     requires_human_approval: bool = False
+    google_message_id: Optional[str] = None
 
     def compute_payload_hash(self) -> str:
-        """Deterministic SHA-256 fingerprint of the email draft content."""
-        content_key = f"{self.message_id}:{self.sender_email}:{self.recipient_email}:{self.subject.strip()}:{self.body.strip()}"
+        """Deterministic SHA-256 fingerprint of the email draft content and attachments."""
+        att_str = ",".join(sorted(self.attachments))
+        content_key = f"{self.message_id}:{self.sender_email}:{self.recipient_email}:{self.subject.strip()}:{self.body.strip()}:{att_str}"
         return hashlib.sha256(content_key.encode("utf-8")).hexdigest()
+
+
+EmailDraft.model_rebuild()
 
 
 
@@ -103,6 +109,13 @@ class GmailGoalCompiler:
         if not s_email and intent.sender_query:
             if "@" in intent.sender_query:
                 s_email = intent.sender_query
+                contact = ContactDirectory.resolve_contact(intent.sender_query)
+                if contact:
+                    s_name = s_name or contact.name
+                else:
+                    user_part = intent.sender_query.split("@")[0]
+                    clean_name = re.sub(r"[\d_.]+", " ", user_part).strip().title() or user_part.capitalize()
+                    s_name = s_name or clean_name
             else:
                 contact = ContactDirectory.resolve_contact(intent.sender_query)
                 if contact:
@@ -118,18 +131,39 @@ class GmailGoalCompiler:
             authorization_status=AuthorizationStatus.AUTHORIZED
         )
 
-        # 4. Temporal Normalization
+        # 4. Temporal Normalization (Problem 3: Send Time vs Content Time)
+        send_temporal_anchor: Optional[TemporalAnchor] = None
+        if intent.send_temporal_phrase:
+            send_temporal_anchor = TemporalResolver.resolve(intent.send_temporal_phrase, now=now, user_tz=user_tz)
+
+        content_temporal_anchors: List[TemporalAnchor] = []
+        for ctp in intent.content_temporal_phrases:
+            c_anc = TemporalResolver.resolve(ctp, now=now, user_tz=user_tz)
+            if c_anc:
+                content_temporal_anchors.append(c_anc)
+
         temporal_anchor: Optional[TemporalAnchor] = None
         if intent.temporal_phrase or any(w in raw_goal.lower() for w in ["today", "tomorrow", "yesterday", "tonight", "next", "this", "in "]):
             query_for_temporal = intent.temporal_phrase or raw_goal
             temporal_anchor = TemporalResolver.resolve(query_for_temporal, now=now, user_tz=user_tz)
 
+        if not send_temporal_anchor and intent.schedule_type == ScheduleType.SCHEDULED and temporal_anchor:
+            send_temporal_anchor = temporal_anchor
+        if not content_temporal_anchors and intent.schedule_type == ScheduleType.IMMEDIATE and temporal_anchor:
+            content_temporal_anchors.append(temporal_anchor)
+
         # 5. Scheduling
+        active_sched_anchor = send_temporal_anchor or temporal_anchor
         if intent.schedule_type == ScheduleType.SCHEDULED:
-            sched_dt = temporal_anchor.resolved_iso if (temporal_anchor and not temporal_anchor.is_ambiguous) else None
+            sched_dt = active_sched_anchor.resolved_iso if (active_sched_anchor and not active_sched_anchor.is_ambiguous) else None
             schedule = EmailSchedule(
                 type=ScheduleType.SCHEDULED,
                 datetime=sched_dt,
+                timezone=user_tz
+            )
+        elif intent.schedule_type == ScheduleType.RECURRING:
+            schedule = EmailSchedule(
+                type=ScheduleType.RECURRING,
                 timezone=user_tz
             )
         elif intent.schedule_type == ScheduleType.CONDITIONAL:
@@ -160,7 +194,10 @@ class GmailGoalCompiler:
             recipient=recipient,
             sender=sender,
             temporal_anchor=temporal_anchor,
-            attachments=resolved_attachments
+            attachments=resolved_attachments,
+            content_temporal_anchors=content_temporal_anchors,
+            send_temporal_anchor=send_temporal_anchor,
+            reference_now=now,
         )
 
         # 8. Content Compilation (Subject & Body)
@@ -198,6 +235,13 @@ class GmailGoalCompiler:
         if temporal_anchor and temporal_anchor.is_ambiguous and temporal_anchor.ambiguity_reason:
             if temporal_anchor.ambiguity_reason not in clarifications:
                 clarifications.append(temporal_anchor.ambiguity_reason)
+        if send_temporal_anchor and send_temporal_anchor.is_ambiguous and send_temporal_anchor.ambiguity_reason:
+            if send_temporal_anchor.ambiguity_reason not in clarifications:
+                clarifications.append(send_temporal_anchor.ambiguity_reason)
+        if intent.is_unclear_scheduling_intent:
+            q_sched = "Do you want me to send the email now, or schedule it for next week? If scheduled, what day and time?"
+            if q_sched not in clarifications:
+                clarifications.append(q_sched)
 
         contract = CanonicalEmailContract(
             contract_id=contract_id,
@@ -207,7 +251,9 @@ class GmailGoalCompiler:
             subject=subject,
             body=body,
             schedule=schedule,
+            send_schedule=schedule,
             temporal_anchor=temporal_anchor,
+            content_temporal_references=content_temporal_anchors,
             attachments=resolved_attachments,
             tone=intent.tone,
             priority=intent.priority,
@@ -218,14 +264,14 @@ class GmailGoalCompiler:
             raw_goal=raw_goal
         )
 
-        # 10. Email Validation
+        # 11. Email Validation
         val_status, val_issues = EmailValidator.validate(contract)
         contract.validation_status = val_status
         for issue in val_issues:
             if issue not in contract.clarification_questions:
                 contract.clarification_questions.append(issue)
 
-        # 11. Risk-Based Authorization Assessment
+        # 12. Risk-Based Authorization Assessment
         risk = EmailRiskAnalyzer.evaluate(contract, raw_goal=raw_goal)
         contract.risk_assessment = risk
         contract.requires_human_approval = risk.requires_approval
@@ -237,7 +283,9 @@ class GmailGoalCompiler:
         cls,
         raw_goal: str,
         sender_email: Optional[str] = None,
-        sender_name: Optional[str] = None
+        sender_name: Optional[str] = None,
+        now: Optional[datetime] = None,
+        user_tz: str = "Asia/Kolkata"
     ) -> EmailDraft:
         """
         Parses user intent, resolves contact address, drafts professional Subject and Body.
@@ -247,7 +295,9 @@ class GmailGoalCompiler:
         canonical = cls.compile_canonical(
             raw_goal=raw_goal,
             sender_email=sender_email,
-            sender_name=sender_name
+            sender_name=sender_name,
+            now=now,
+            user_tz=user_tz
         )
 
         # LLM override if explicitly requested in raw_goal

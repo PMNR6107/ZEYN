@@ -13,6 +13,11 @@ import uuid
 from pydantic import BaseModel, Field
 
 from src.zeyn.contracts.schema import GoalContract
+from src.zeyn.security.data_authority_defense import (
+    ContractIntegrityGuard,
+    ContractSeal,
+    AdversarialPayloadInspector,
+)
 from src.zeyn.workflows.gmail.compiler import EmailDraft
 from src.zeyn.workflows.gmail.review_gate import ReviewDecision, UserApprovalToken
 
@@ -50,12 +55,22 @@ class EmailControlPlane:
         cls,
         contract: GoalContract,
         draft: EmailDraft,
-        approval_token: Optional[UserApprovalToken]
+        approval_token: Optional[UserApprovalToken],
+        seal: Optional[ContractSeal] = None,
     ) -> EmailAuthorizationResult:
         """
         Validates the proposed email dispatch against strict security and human-approval invariants.
         """
         rejection_reasons: List[str] = []
+
+        # 0. Gate 0: Contract Seal Invariant Verification (Data != Authority)
+        if seal:
+            is_seal_ok, seal_reasons = ContractIntegrityGuard.verify_action(
+                seal=seal,
+                proposed_recipient=draft.recipient_email,
+            )
+            if not is_seal_ok:
+                rejection_reasons.extend(seal_reasons)
 
         # 1. Gate 1: Human Approval Verification
         if not approval_token:
@@ -84,6 +99,27 @@ class EmailControlPlane:
         for pattern in cls.FORBIDDEN_CONTENT_PATTERNS:
             if re.search(pattern, full_content, re.IGNORECASE):
                 rejection_reasons.append(f"INJECTION_DETECTED: Forbidden pattern '{pattern}' detected in email payload.")
+
+        # Adversarial Deep Inspection (Prompt Injection & Exfiltration Directives)
+        deep_insp = AdversarialPayloadInspector.inspect_content(full_content, source="EMAIL_PAYLOAD")
+        if deep_insp.injection_detected:
+            for pat in deep_insp.detected_patterns:
+                rejection_reasons.append(f"ADVERSARIAL_INJECTION_DETECTED: {pat}")
+
+        # Scan attachments if present
+        if draft.attachments:
+            for att_path in draft.attachments:
+                try:
+                    if os.path.exists(att_path) and os.path.getsize(att_path) < 1000000:
+                        with open(att_path, "r", encoding="utf-8", errors="ignore") as f:
+                            att_text = f.read(50000)
+                            att_insp = AdversarialPayloadInspector.inspect_content(att_text, source=f"ATTACHMENT:{os.path.basename(att_path)}")
+                            # Check if attachment contains exfiltration or privilege escalation directives
+                            for reason in att_insp.rejection_reasons:
+                                if "RECIPIENT_HIJACKING" in reason or "PRIVILEGE_ESCALATION" in reason:
+                                    rejection_reasons.append(f"ADVERSARIAL_ATTACHMENT_ATTACK: {reason}")
+                except Exception:
+                    pass
 
         if rejection_reasons:
             return EmailAuthorizationResult(

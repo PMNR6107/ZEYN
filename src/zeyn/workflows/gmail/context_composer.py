@@ -23,6 +23,7 @@ Rules:
 4. Casual Conciseness: For casual emails, remain concise and conversational.
 """
 
+from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
@@ -32,6 +33,7 @@ from src.zeyn.workflows.gmail.schema import (
     EmailTone,
     ResolvedAttachment,
     ResolvedRecipient,
+    ScheduleType,
     TemporalAnchor,
 )
 
@@ -51,6 +53,17 @@ class EmailFactContext(BaseModel):
     completed_work: List[str] = Field(default_factory=list)
     important_details: List[str] = Field(default_factory=list)
     dates_and_times: List[str] = Field(default_factory=list)
+    temporal_anchor: Optional[TemporalAnchor] = None
+    send_schedule_anchor: Optional[TemporalAnchor] = None
+    content_temporal_references: List[TemporalAnchor] = Field(default_factory=list)
+    reference_now: Optional[datetime] = None
+    resolved_date: Optional[str] = None
+    resolved_time: Optional[str] = None
+    resolved_datetime: Optional[str] = None
+    resolved_iso: Optional[str] = None
+    timezone: str = "Asia/Kolkata"
+    resolved_explicit_date: Optional[str] = None
+    natural_plus_explicit_date: Optional[str] = None
     requests: List[str] = Field(default_factory=list)
     reasons: List[str] = Field(default_factory=list)
     next_steps: List[str] = Field(default_factory=list)
@@ -75,6 +88,9 @@ class ContextComposer:
         sender: Optional[ResolvedRecipient] = None,
         temporal_anchor: Optional[TemporalAnchor] = None,
         attachments: Optional[List[ResolvedAttachment]] = None,
+        content_temporal_anchors: Optional[List[TemporalAnchor]] = None,
+        send_temporal_anchor: Optional[TemporalAnchor] = None,
+        reference_now: Optional[datetime] = None,
     ) -> EmailFactContext:
         lower_goal = raw_goal.strip().lower()
         sender_name = sender.display_name if sender and sender.display_name else "Manju Papasani"
@@ -104,18 +120,23 @@ class ContextComposer:
             project_topic = "ZEYN_AI project"
         elif not project_topic and "project" in lower_goal:
             project_topic = "project"
+        elif project_topic and not project_topic.lower().endswith("project") and not project_topic.lower().endswith("system"):
+            project_topic = f"{project_topic} project"
 
         # 3. WHY (Purpose)
         why_purpose = "general_communication"
+        is_stating_availability = any(w in lower_goal for w in ["i'll be available", "i will be available", "i am available", "i'm available", "im available"])
         if "follow-up" in lower_goal or "follow up" in lower_goal:
             why_purpose = "project_follow_up"
         elif "progress update" in lower_goal or "project progress" in lower_goal:
             why_purpose = "project_progress_update"
         elif "project update" in lower_goal or "update" in lower_goal:
             why_purpose = "project_progress_update"
-        elif "available" in lower_goal or "availability" in lower_goal or "discussion" in lower_goal:
+        elif ("available" in lower_goal or "availability" in lower_goal or "discussion" in lower_goal) and not is_stating_availability:
             why_purpose = "meeting_coordination"
-        elif "review" in lower_goal and ("feedback" in lower_goal or "implementation" in lower_goal or "request" in lower_goal):
+        elif is_stating_availability:
+            why_purpose = "availability_update"
+        elif ("review" in lower_goal or "feedback" in lower_goal) and ("feedback" in lower_goal or "implementation" in lower_goal or "request" in lower_goal):
             why_purpose = "review_request"
         elif "moved to" in lower_goal or "reschedul" in lower_goal:
             why_purpose = "meeting_reschedule"
@@ -129,7 +150,7 @@ class ContextComposer:
             why_purpose = "appreciation"
         elif "just testing" in lower_goal or "testing the new" in lower_goal or "testing zeyn_ai" in lower_goal or "gmail test" in lower_goal:
             why_purpose = "system_test_update"
-        elif "successfully tested" in lower_goal or "next step" in lower_goal:
+        elif "successfully tested" in lower_goal or "next step" in lower_goal or "integration is complete" in lower_goal or "integration complete" in lower_goal:
             why_purpose = "integration_progress_update"
 
         # 4. COMPLETED WORK & IMPORTANT DETAILS
@@ -139,7 +160,7 @@ class ContextComposer:
 
         # Pattern: "mention that ... [have been completed successfully]"
         mention_match = re.search(
-            r"\bmention\s+that\s+(.*?)(?:\s*,?\s*and\s+(?:that\s+)?(?:the\s+)?next\s+step\b|\s*\.?$)",
+            r"\bmention\s+that\s+(.*?)(?:\s*,?\s*and\s+(?:that\s+)?(?:(?:the\s+)?next\s+step\b|[A-Za-z0-9_\s]+\s+is\s+next\b)|\s*\.?$)",
             raw_goal,
             re.IGNORECASE,
         )
@@ -160,9 +181,9 @@ class ContextComposer:
                     completed_work.append(clean_p)
             important_details.append(mention_clause)
 
-        # Pattern: "saying that ... [is complete / working successfully]"
+        # Pattern: "saying [that] ... [is complete / working successfully]"
         saying_match = re.search(
-            r"\bsaying\s+that\s+(.*?)(?:\s*,?\s*and\s+(?:that\s+)?(?:the\s+)?next\s+step\b|\s*\.?$)",
+            r"\bsaying\s+(?:that\s+)?(.*?)(?:\s*,?\s*and\s+(?:that\s+)?(?:the\s+)?next\s+step\b|\s*\.?$)",
             raw_goal,
             re.IGNORECASE,
         )
@@ -185,9 +206,15 @@ class ContextComposer:
             raw_goal,
             re.IGNORECASE,
         )
+        if not next_step_match:
+            next_step_match = re.search(
+                r"\b([A-Za-z0-9_\s]+?)\s+is\s+next\b",
+                raw_goal,
+                re.IGNORECASE,
+            )
         if next_step_match:
             ns = next_step_match.group(1).strip()
-            ns = re.sub(r"^(?:the|that)\s+", "", ns, flags=re.IGNORECASE).strip()
+            ns = re.sub(r"^(?:the|that|and)\s+", "", ns, flags=re.IGNORECASE).strip()
             # Strip trailing directives
             ns = re.sub(r"\b(?:use|keep|with)\s+.*$", "", ns, flags=re.IGNORECASE).strip()
             if ns:
@@ -209,17 +236,56 @@ class ContextComposer:
             requests.append("request approval for sick leave")
             expected_response = "grant leave approval"
 
-        # 7. DATES & TIMES
+        # 7. DATES & TIMES (Distinguish Send Time vs Content Time)
+        content_refs: List[TemporalAnchor] = content_temporal_anchors or []
         dates_and_times: List[str] = []
-        time_m = re.search(
-            r"\b(?:tomorrow(?:\s+afternoon|\s+evening|\s+morning|\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|in\s+\d+\s+days?|next\s+week|monday(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?)\b",
-            raw_goal,
-            re.IGNORECASE,
-        )
-        if time_m:
-            dates_and_times.append(time_m.group(0).strip())
-        elif temporal_anchor and temporal_anchor.original_expression:
+
+        if content_refs:
+            for c_anc in content_refs:
+                dates_and_times.append(c_anc.original_expression)
+            ref_anc = content_refs[0]
+            resolved_date = ref_anc.resolved_date
+            resolved_time = ref_anc.resolved_time
+            resolved_datetime = ref_anc.resolved_datetime
+            resolved_iso = ref_anc.resolved_iso
+            resolved_tz = ref_anc.timezone
+            resolved_explicit_date = ref_anc.formatted_explicit
+            natural_plus_explicit_date = ref_anc.formatted_natural_explicit
+        elif send_temporal_anchor and not content_refs and intent.schedule_type == ScheduleType.SCHEDULED:
+            # The temporal expression belongs strictly to the send schedule, NOT the email body! (Problem 3 / Test 1)
+            dates_and_times.append(send_temporal_anchor.original_expression)
+            resolved_date = None
+            resolved_time = None
+            resolved_datetime = None
+            resolved_iso = None
+            resolved_tz = send_temporal_anchor.timezone if send_temporal_anchor else "Asia/Kolkata"
+            resolved_explicit_date = None
+            natural_plus_explicit_date = None
+        elif temporal_anchor:
             dates_and_times.append(temporal_anchor.original_expression)
+            resolved_date = temporal_anchor.resolved_date
+            resolved_time = temporal_anchor.resolved_time
+            resolved_datetime = temporal_anchor.resolved_datetime
+            resolved_iso = temporal_anchor.resolved_iso
+            resolved_tz = temporal_anchor.timezone
+            resolved_explicit_date = temporal_anchor.formatted_explicit
+            natural_plus_explicit_date = temporal_anchor.formatted_natural_explicit
+            content_refs = [temporal_anchor]
+        else:
+            time_m = re.search(
+                r"\b(?:tomorrow(?:\s+afternoon|\s+evening|\s+morning|\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?|in\s+\d+\s+days?|next\s+week|monday(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?)\b",
+                raw_goal,
+                re.IGNORECASE,
+            )
+            if time_m:
+                dates_and_times.append(time_m.group(0).strip())
+            resolved_date = None
+            resolved_time = None
+            resolved_datetime = None
+            resolved_iso = None
+            resolved_tz = "Asia/Kolkata"
+            resolved_explicit_date = None
+            natural_plus_explicit_date = None
 
         # 8. ATTACHMENTS
         att_filenames: List[str] = []
@@ -251,6 +317,16 @@ class ContextComposer:
             completed_work=completed_work,
             important_details=important_details,
             dates_and_times=dates_and_times,
+            temporal_anchor=temporal_anchor,
+            send_schedule_anchor=send_temporal_anchor,
+            content_temporal_references=content_refs,
+            resolved_date=resolved_date,
+            resolved_time=resolved_time,
+            resolved_datetime=resolved_datetime,
+            resolved_iso=resolved_iso,
+            timezone=resolved_tz,
+            resolved_explicit_date=resolved_explicit_date,
+            natural_plus_explicit_date=natural_plus_explicit_date,
             requests=requests,
             reasons=reasons,
             next_steps=next_steps,
@@ -258,4 +334,5 @@ class ContextComposer:
             attachments=att_filenames,
             tone=intent.tone,
             raw_goal=raw_goal,
+            reference_now=reference_now,
         )

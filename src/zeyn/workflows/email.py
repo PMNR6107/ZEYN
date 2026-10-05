@@ -13,6 +13,10 @@ from typing import Any, Dict, Optional
 import uuid
 
 from mock_env.database import AuditMailboxRecord, get_mock_session
+from src.zeyn.intelligence.temporal_resolver import (
+    resolve_temporal_phrase,
+    substitute_temporal_phrases,
+)
 from src.zeyn.contracts.schema import (
     EvidenceRequirement,
     ExecutionConstraints,
@@ -44,7 +48,8 @@ class EmailWorkflowExecutor(BaseWorkflowExecutor):
     def compile_contract(self, params: Dict[str, Any]) -> GoalContract:
         recipient = params.get("recipient", "vendor-audit@enterprise.corp")
         subject = params.get("subject", "Vendor Compliance Certification Confirmed")
-        body = params.get("body", "Your vendor profile compliance review has passed all tier audits.")
+        raw_body = params.get("body", "Your vendor profile compliance review has passed all tier audits.")
+        body = substitute_temporal_phrases(raw_body)
         tracking_id = params.get("tracking_id", f"MSG-2026-{''.join(random.choices(string.ascii_uppercase + string.digits, k=6))}")
 
         success_condition = SuccessCondition(

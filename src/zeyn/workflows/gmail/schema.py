@@ -54,6 +54,7 @@ class ScheduleType(str, Enum):
     IMMEDIATE = "IMMEDIATE"
     SCHEDULED = "SCHEDULED"
     CONDITIONAL = "CONDITIONAL"
+    RECURRING = "RECURRING"
 
 
 class EmailSchedule(BaseModel):
@@ -62,21 +63,12 @@ class EmailSchedule(BaseModel):
     datetime: Optional[str] = None  # ISO-8601 string (e.g. 2026-10-04T10:00:00+05:30)
     timezone: str = "Asia/Kolkata"
     condition: Optional[str] = None
+    frequency: Optional[str] = None
+    day: Optional[str] = None
+    time: Optional[str] = None
 
 
-class TemporalAnchor(BaseModel):
-    """
-    Preserves original temporal expression alongside absolute resolution for auditing.
-    Never lets model invent dates.
-    """
-    original_expression: str
-    resolved_date: Optional[str] = None      # YYYY-MM-DD
-    resolved_time: Optional[str] = None      # HH:MM
-    resolved_iso: Optional[str] = None       # Full ISO timestamp with offset
-    timezone: str = "Asia/Kolkata"
-    resolution_basis: str                    # Explanation of mathematical basis
-    is_ambiguous: bool = False
-    ambiguity_reason: Optional[str] = None
+from src.zeyn.core.temporal.schema import TemporalAnchor
 
 
 class ResolvedAttachment(BaseModel):
@@ -139,7 +131,9 @@ class CanonicalEmailContract(BaseModel):
     subject: str
     body: EmailBody
     schedule: EmailSchedule = Field(default_factory=EmailSchedule)
+    send_schedule: Optional[EmailSchedule] = None
     temporal_anchor: Optional[TemporalAnchor] = None
+    content_temporal_references: List[TemporalAnchor] = Field(default_factory=list)
     attachments: List[ResolvedAttachment] = Field(default_factory=list)
     tone: EmailTone = EmailTone.PROFESSIONAL
     priority: EmailPriority = EmailPriority.NORMAL
@@ -150,6 +144,12 @@ class CanonicalEmailContract(BaseModel):
     composed_context: Optional[Any] = None
     raw_goal: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.send_schedule is None:
+            self.send_schedule = self.schedule
+        elif self.schedule is None:
+            self.schedule = self.send_schedule
 
     def compute_payload_hash(self) -> str:
         """Deterministic SHA-256 fingerprint for tamper detection and token authorization."""

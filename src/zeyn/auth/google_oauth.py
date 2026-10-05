@@ -88,11 +88,18 @@ class GoogleOAuthManager:
         OAuthScope.GMAIL_READONLY,
     ]
 
+    DEFAULT_CALENDAR_SCOPES = [
+        OAuthScope.USERINFO_EMAIL,
+        OAuthScope.CALENDAR_EVENTS,
+        OAuthScope.CALENDAR_READONLY,
+    ]
+
     ALL_WORKSPACE_SCOPES = [
         OAuthScope.USERINFO_EMAIL,
         OAuthScope.GMAIL_SEND,
         OAuthScope.GMAIL_READONLY,
         OAuthScope.CALENDAR_EVENTS,
+        OAuthScope.CALENDAR_READONLY,
         OAuthScope.DRIVE_FILE,
     ]
 
@@ -283,6 +290,23 @@ class GoogleOAuthManager:
             ).first()
 
             if not record:
+                # Permanent Environment Bootstrap: Auto-activate if refresh token is configured in .env
+                env_refresh = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN", "").strip()
+                env_email = os.getenv("GOOGLE_USER_EMAIL", "").strip()
+                cid, csec = cls.get_client_credentials()
+                if env_refresh and cid and csec and (not env_email or env_email.lower() == user_email.lower()):
+                    bootstrap_creds = GoogleOAuthCredentials(
+                        user_email=user_email,
+                        access_token="",
+                        refresh_token=env_refresh,
+                        client_id=cid,
+                        client_secret=csec,
+                        scopes=cls.ALL_WORKSPACE_SCOPES,
+                    )
+                    try:
+                        return cls.refresh_credentials(bootstrap_creds)
+                    except Exception:
+                        return None
                 return None
 
             creds = GoogleOAuthCredentials(

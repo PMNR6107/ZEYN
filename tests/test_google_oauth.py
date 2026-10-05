@@ -83,7 +83,8 @@ def test_oauth_credentials_storage_and_retrieval():
     """
     Verifies secure storage in OAuthCredentialRecord and retrieval via get_valid_credentials().
     """
-    user_email = "manju.papasani@gmail.com"
+    user_email = "test_user_oauth@example.com"
+    GoogleOAuthManager.revoke_credentials(user_email)
     assert GoogleOAuthManager.is_connected(user_email) is False
 
     # Store mock authorized credentials

@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ZEYN_AI//TaskPilot Calendar v1.0//EN
+BEGIN:VEVENT
+UID:gcal_evt_zoansumvjo8kjfc7@zeyn.ai
+DTSTAMP:20261005T100000Z
+DTSTART:20261005T100000
+DTEND:20261005T103000
+SUMMARY:Meeting with Rahul: Zeyn Project
+DESCRIPTION:Event created via ZEYN_AI Autonomous Execution Engine.
+Goal: Schedule a meeting with Rahul tomorrow at 10 AM for 30 minutes about the ZEYN project.
+Topic: ZEYN project
+Participants: Rahul <2024cse.r270@svce.edu.in>
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

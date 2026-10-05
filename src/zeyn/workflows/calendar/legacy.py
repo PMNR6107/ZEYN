@@ -1,5 +1,5 @@
 """
-ZEYN_AI V0.2 Calendar Workflow Executor
+ZEYN_AI V0.2 Calendar Workflow Executor (Legacy Benchmark Adapter)
 Implements enterprise scheduling (Shift Allocations, Interview Bookings, Reviews)
 with deterministic fault injection, state-aware prior probing, and authoritative T2 CalDAV/Store verification.
 Core Invariant: Action signal (Visual grid event rendered) != Outcome (Authoritative CalDAV Store).
@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional
 import uuid
 
 from mock_env.database import CalendarEventRecord, get_mock_session
+from src.zeyn.core.temporal.resolver import resolve_temporal_phrase
 from src.zeyn.contracts.schema import (
     EvidenceRequirement,
     ExecutionConstraints,
@@ -43,8 +44,17 @@ class CalendarWorkflowExecutor(BaseWorkflowExecutor):
 
     def compile_contract(self, params: Dict[str, Any]) -> GoalContract:
         title = params.get("title", "Quarterly Executive Review")
-        start_time = params.get("start_time", "2026-11-15T14:00:00Z")
-        end_time = params.get("end_time", "2026-11-15T15:00:00Z")
+        raw_start = params.get("start_time", "2026-11-15T14:00:00Z")
+        if any(w in str(raw_start).lower() for w in ["tomorrow", "today", "yesterday", "next", "this", "in "]):
+            start_time = resolve_temporal_phrase(str(raw_start)).isoformat()
+        else:
+            start_time = raw_start
+
+        raw_end = params.get("end_time", "2026-11-15T15:00:00Z")
+        if any(w in str(raw_end).lower() for w in ["tomorrow", "today", "yesterday", "next", "this", "in "]):
+            end_time = resolve_temporal_phrase(str(raw_end)).isoformat()
+        else:
+            end_time = raw_end
         attendees = params.get("attendees", ["lead_auditor@enterprise.corp", "vp_operations@enterprise.corp"])
         event_id = params.get("event_id", f"EVT-2026-{''.join(random.choices(string.ascii_uppercase + string.digits, k=6))}")
 

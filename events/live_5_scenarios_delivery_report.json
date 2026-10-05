@@ -1,0 +1,102 @@
+[
+  {
+    "scenario_id": 1,
+    "name": "Simple Event",
+    "prompt": "Schedule a meeting with Rahul tomorrow at 10 AM for 30 minutes.",
+    "success": true,
+    "status": "TRUE_COMPLETION",
+    "event_id": "57trc5g4dm498r6sar12ddh4m8",
+    "title": "Meeting with Rahul",
+    "start": "2026-10-05T10:00:00+05:30",
+    "end": "2026-10-05T10:30:00+05:30",
+    "reminders": [
+      10,
+      20
+    ],
+    "attendees": [
+      "2024cse.r270@svce.edu.in"
+    ],
+    "gcal_link": "https://www.google.com/calendar/event?eid=NTd0cmM1ZzRkbTQ5OHI2c2FyMTJkZGg0bTggbWFuanUucGFwYXNhbmlAbQ",
+    "t2_status": "PROVEN"
+  },
+  {
+    "scenario_id": 2,
+    "name": "Event with Details",
+    "prompt": "Schedule a project review with Priya next Monday at 2 PM for 1 hour. Add 'Review ZEYN progress and next milestones' to the description.",
+    "success": true,
+    "status": "TRUE_COMPLETION",
+    "event_id": "ntdqeo55194nihou19m6017kf8",
+    "title": "Project Review",
+    "start": "2026-10-12T14:00:00+05:30",
+    "end": "2026-10-12T15:00:00+05:30",
+    "reminders": [
+      10,
+      20
+    ],
+    "attendees": [
+      "priya.sharma@svce.edu.in"
+    ],
+    "gcal_link": "https://www.google.com/calendar/event?eid=bnRkcWVvNTUxOTRuaWhvdTE5bTYwMTdrZjggbWFuanUucGFwYXNhbmlAbQ",
+    "t2_status": "PROVEN"
+  },
+  {
+    "scenario_id": 3,
+    "name": "Multiple Attendees",
+    "prompt": "Schedule a ZEYN team meeting with Rahul, Priya and Arjun this Friday at 4 PM for 45 minutes.",
+    "success": true,
+    "status": "TRUE_COMPLETION",
+    "event_id": "o8rthjca3sdcn5h2c092eoc7bc",
+    "title": "Zeyn Team Meeting",
+    "start": "2026-10-09T16:00:00+05:30",
+    "end": "2026-10-09T16:45:00+05:30",
+    "reminders": [
+      10,
+      20
+    ],
+    "attendees": [
+      "2024cse.r270@svce.edu.in",
+      "priya.sharma@svce.edu.in",
+      "arjun.patel@svce.edu.in"
+    ],
+    "gcal_link": "https://www.google.com/calendar/event?eid=bzhydGhqY2Ezc2RjbjVoMmMwOTJlb2M3YmMgbWFuanUucGFwYXNhbmlAbQ",
+    "t2_status": "PROVEN"
+  },
+  {
+    "scenario_id": 4,
+    "name": "Natural-Language Date + Reminder",
+    "prompt": "Schedule my GATE study session two days from now at 7 PM for 2 hours and remind me 30 minutes before.",
+    "success": true,
+    "status": "TRUE_COMPLETION",
+    "event_id": "ado29c3k6n58hl6jmdnl8e1vck",
+    "title": "Gate Study Session",
+    "start": "2026-10-06T19:00:00+05:30",
+    "end": "2026-10-06T21:00:00+05:30",
+    "reminders": [
+      30
+    ],
+    "attendees": [],
+    "gcal_link": "https://www.google.com/calendar/event?eid=YWRvMjljM2s2bjU4aGw2am1kbmw4ZTF2Y2sgbWFuanUucGFwYXNhbmlAbQ",
+    "t2_status": "PROVEN"
+  },
+  {
+    "scenario_id": 5,
+    "name": "Multi-Action Compound Goal (Calendar + Gmail)",
+    "prompt": "Schedule a meeting with Rahul tomorrow at 10 AM for 30 minutes about ZEYN and send him an email confirming the meeting.",
+    "success": true,
+    "status": "TRUE_COMPLETION",
+    "stages": [
+      "CALENDAR_COMPILATION",
+      "CALENDAR_VERIFIED_T2",
+      "EMAIL_GROUNDED_COMPOSITION",
+      "EMAIL_DISPATCH",
+      "EMAIL_VERIFIED_T2"
+    ],
+    "event_id": "g819c2qpqs11agqu0g9vtmbh78",
+    "title": "Meeting with Rahul: Zeyn",
+    "start": "2026-10-05T10:00:00+05:30",
+    "gcal_link": "https://www.google.com/calendar/event?eid=ZzgxOWMycXBxczExYWdxdTBnOXZ0bWJoNzggbWFuanUucGFwYXNhbmlAbQ",
+    "email_to": "2024cse.r270@svce.edu.in",
+    "email_subject": "Meeting Confirmation: Meeting with Rahul: Zeyn",
+    "email_verified": true
+  }
+]

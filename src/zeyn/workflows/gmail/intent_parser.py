@@ -25,12 +25,16 @@ class ParsedEmailIntent(BaseModel):
     explicit_subject: Optional[str] = None
     body_core: Optional[str] = None
     temporal_phrase: Optional[str] = None
+    send_temporal_phrase: Optional[str] = None
+    content_temporal_phrases: List[str] = Field(default_factory=list)
     schedule_type: ScheduleType = ScheduleType.IMMEDIATE
     schedule_condition: Optional[str] = None
     attachment_queries: List[str] = Field(default_factory=list)
     tone: EmailTone = EmailTone.PROFESSIONAL
     priority: EmailPriority = EmailPriority.NORMAL
     is_missing_body_content: bool = False
+    is_missing_recipient: bool = False
+    is_unclear_scheduling_intent: bool = False
     clarification_question: Optional[str] = None
 
 
@@ -56,7 +60,8 @@ class IntentParser:
 
     @classmethod
     def parse(cls, raw_text: str) -> ParsedEmailIntent:
-        text = raw_text.strip()
+        from src.zeyn.intelligence.text_normalizer import TextNormalizer
+        text = TextNormalizer.normalize(raw_text)
         lower = text.lower()
 
         # 1. Action Extraction
@@ -89,12 +94,12 @@ class IntentParser:
 
         # 2. Sender Query ("from <email|name>")
         sender_query = None
-        m_from_email = re.search(r"\bfrom\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", text, re.IGNORECASE)
+        m_from_email = re.search(r"\b(?:from+|form)\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b", text, re.IGNORECASE)
         if m_from_email:
             sender_query = m_from_email.group(1).lower()
         else:
             m_from_name = re.search(
-                r"\bfrom\s+([A-Za-z]+)(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
+                r"\b(?:from+|form)\s+([A-Za-z]+)(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
                 text,
                 re.IGNORECASE
             )
@@ -135,13 +140,18 @@ class IntentParser:
             else:
                 # Pattern: "send <name> [a/an/saying/...]" or "send to <name> [saying/...]"
                 m_rec = re.search(
-                    r"(?:send|mail|write)\s+(?:an?\s+email\s+to|a\s+mail\s+to|to\s+)?([A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+)?)\s+(?:a\s+formal\s+mail|an?\s+email|a\s+mail|the\s+report|the\s+project|saying|that|about|with|tomorrow|today|regarding|asking|tell|bro\b|:)",
+                    r"(?:send|mail|write)\s+(?:an?\s+email(?:\s+to)?|a\s+mail(?:\s+to)?|to\s+)?\s*([A-Za-z0-9_]+(?:\s+[A-Za-z0-9_]+)?)\s+(?:a\s+formal\s+mail|an?\s+email|a\s+mail|the\s+report|the\s+project|saying|that|about|with|tomorrow|today|regarding|asking|tell|bro\b|:)",
                     text,
                     re.IGNORECASE
                 )
                 if m_rec:
                     cand = m_rec.group(1).strip()
-                    if cand.lower() not in ["it", "them", "him", "her", "email", "mail", "an", "a"]:
+                    if cand.lower() not in [
+                        "it", "them", "him", "her", "email", "mail", "an", "a",
+                        "an email", "a mail", "an email to", "a mail to", "someone", "anyone",
+                        "saying", "say", "tell", "telling", "ask", "asking", "requesting",
+                        "regarding", "mentioning", "with", "that", "the", "hello", "hi"
+                    ]:
                         recipient_query = cand
 
         # Apply dynamic role bindings if recipient_query is a mapped role
@@ -181,20 +191,30 @@ class IntentParser:
                         explicit_subject = cand
 
 
-        # 5. Temporal Phrase & Schedule Type
+        # 5. Temporal Phrase & Schedule Type (Problem 3: Send Time vs Content Time)
         temporal_phrase = None
+        send_temporal_phrase = None
+        content_temporal_phrases: List[str] = []
         schedule_type = ScheduleType.IMMEDIATE
         schedule_condition = None
+        unclear_scheduling = False
 
-        # Check conditional scheduling first
+        # Check recurring scheduling first (Problem 24: "every Monday at 9 AM")
+        m_rec = re.search(r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|day|week|month)\b(?:\s+at\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?))?", lower)
+        if m_rec:
+            schedule_type = ScheduleType.RECURRING
+            temporal_phrase = m_rec.group(0).strip()
+            send_temporal_phrase = temporal_phrase
+
+        # Check conditional scheduling
         m_cond = re.search(r"\b(?:after|once|when)\s+([^,\.]+)", text, re.IGNORECASE)
-        if m_cond and ("send" in lower or "mail" in lower):
+        if m_cond and ("send" in lower or "mail" in lower) and schedule_type != ScheduleType.RECURRING:
             cond_cand = m_cond.group(0).strip().lower()
             if not any(k in cond_cand for k in ["have time", "convenient", "possible", "free", "available", "ready"]):
                 schedule_type = ScheduleType.CONDITIONAL
                 schedule_condition = m_cond.group(0).strip()
 
-        # Check temporal phrases
+        # Check temporal patterns
         temp_patterns = [
             r"\b(tomorrow\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b",
             r"\b(tomorrow\s+(?:morning|afternoon|evening))\b",
@@ -207,41 +227,55 @@ class IntentParser:
             r"\b(next\s+week|this\s+week)\b",
             r"\b(next\s+month|this\s+month)\b",
             r"\b(in\s+\d+\s+(?:days?|weeks?))\b",
+            r"\b(this\s+year|next\s+year|last\s+year)\b",
             r"\b(sometime\s+(?:this|next)?\s*[a-z0-9_-]+)\b",
             r"\b(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
             r"\b(?:on\s+)?(\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b",
             r"\b((?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?)\b",
             r"\b(at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b",
         ]
+
+        temp_matches = []
         for p in temp_patterns:
-            m_temp = re.search(p, text, re.IGNORECASE)
-            if m_temp:
-                temporal_phrase = m_temp.group(0).strip()
-                break
+            for m in re.finditer(p, text, re.IGNORECASE):
+                temp_matches.append((m.start(), m.end(), m.group(0).strip()))
 
-        # Distinguish immediate vs scheduled
-        if temporal_phrase:
-            # Check if temporal phrase is part of the content (e.g. "leave tomorrow", "meeting tomorrow", "available tomorrow")
-            is_content_temporal = bool(re.search(
-                r"\b(?:leave|available|availability|meeting|discussion|session|class|exam|appointment|off|late)\s+(?:for\s+)?(?:tomorrow|today|next\s+[a-z]+)\b",
-                lower
-            ))
-            if is_content_temporal and not any(kw in lower for kw in ["schedule", "send tomorrow", "mail tomorrow", "email tomorrow", "tomorrow at", "today at"]):
-                schedule_type = ScheduleType.IMMEDIATE
+        # Deduplicate overlapping matches
+        unique_temp_matches = []
+        for start, end, match_str in sorted(temp_matches, key=lambda x: (x[0], -(x[1] - x[0]))):
+            if not any(s <= start and end <= e for s, e, _ in unique_temp_matches):
+                unique_temp_matches.append((start, end, match_str))
+
+        m_body_lead = re.search(r"\b(?:saying|and\s+say|say\s+[\"'\u201c\u2018]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking)\b", text, re.IGNORECASE)
+
+        for start, end, phrase in unique_temp_matches:
+            # If after body lead, it belongs to email content (Problem 3: Send vs Content)
+            if m_body_lead and start > m_body_lead.start():
+                content_temporal_phrases.append(phrase)
             else:
-                # Check if temporal phrase appears before the message content
-                m_body_lead = re.search(r"\b(?:saying|and\s+say|say\s+[\"'\u201c]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking)\b", text, re.IGNORECASE)
-                pos_temp = lower.find(temporal_phrase.lower())
-                is_before_body = (m_body_lead is None or pos_temp < m_body_lead.start())
+                phrase_context = lower[max(0, start - 25):min(len(lower), end + 25)]
+                is_content_temporal = bool(re.search(
+                    r"\b(?:leave|sick\s+leave|available|availability|meeting|discussion|session|class|exam|appointment|off|late)(?:\s+(?:email|mail))?\s+(?:for\s+)?(?:tomorrow|today|next\s+[a-z]+)\b",
+                    phrase_context
+                ))
+                if is_content_temporal and not any(kw in lower for kw in ["schedule", "send tomorrow", "mail tomorrow", "email tomorrow", "tomorrow at", "today at"]):
+                    content_temporal_phrases.append(phrase)
+                else:
+                    is_future = any(k in phrase.lower() for k in [
+                        "tomorrow", "next", "in ", "later", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+                    ]) or ("at " in phrase.lower() and "today" not in phrase.lower())
 
-                is_future = any(k in temporal_phrase.lower() for k in [
-                    "tomorrow", "next", "in ", "later", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
-                ]) or ("at " in temporal_phrase.lower() and "today" not in temporal_phrase.lower())
+                    if is_future or "schedule" in lower:
+                        send_temporal_phrase = phrase
+                        schedule_type = ScheduleType.SCHEDULED
+                    else:
+                        content_temporal_phrases.append(phrase)
 
-                if is_before_body and is_future:
-                    schedule_type = ScheduleType.SCHEDULED
-                elif "schedule" in lower:
-                    schedule_type = ScheduleType.SCHEDULED
+        temporal_phrase = send_temporal_phrase or (content_temporal_phrases[0] if content_temporal_phrases else None)
+
+        # Problem 13 / Test 9 check: "Send Rahul an email next week."
+        if temporal_phrase and temporal_phrase.lower() in ["next week", "next month", "this week", "this month"] and not m_body_lead and not any(w in lower for w in [":", "saying", "that", "regarding", "about"]):
+            unclear_scheduling = True
 
 
         # 6. Attachment Queries
@@ -308,13 +342,13 @@ class IntentParser:
         ).strip()
         # Strip sender clauses
         working_text = re.sub(
-            r"\bfrom\s+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            r"\b(?:from+|form)\s+[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
             "",
             working_text,
             flags=re.IGNORECASE
         ).strip()
         working_text = re.sub(
-            r"\bfrom\s+[A-Za-z]+(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
+            r"\b(?:from+|form)\s+[A-Za-z]+(?:\s+(?:is|iis)\s+(?:the\s+)?(?:an?\s+)?(?:employee|student|intern|sender|user|worker))?\b",
             "",
             working_text,
             flags=re.IGNORECASE
@@ -373,7 +407,7 @@ class IntentParser:
                 )
                 # Check explicit message introducers: saying, and say, say "...", tell ... that, asking, requesting, etc.
                 m_say = re.search(
-                    r"(?:saying|and\s+say|say\s+[\"'\u201c\u2018]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:for\s+)?|and\s+ask\s+(?:whether|if)?|asking\s+(?:whether|if|for)?|requesting\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+to|mentioning\s+(?:that\s+)?|mention\s+that|reagarding|regarding)\s*(.+)$",
+                    r"(?:saying|and\s+say|say\s+[\"'\u201c\u2018]|tell\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:that\s+)?|thanking\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+(?:for\s+)?|and\s+ask\s+(?:whether|if)?|asking\s+(?:whether|if|for)?|requesting\s+(?:him|her|them|[A-Za-z0-9_\.@]+)\s+to|mentioning\s+(?:that\s+)?|mention\s+that|reagarding|regading|regarding)\s*(.+)$",
                     stripped_text,
                     re.IGNORECASE
                 )
@@ -436,6 +470,15 @@ class IntentParser:
                         clean = re.sub(r"^(?:please\s+)?(?:tomorrow\s+at\s+\d+\s*(?:am|pm)?\s+)?(?:send|mail)\s+(?:an?\s+email\s+to|a\s+mail\s+to|to\s+)?(?:[A-Za-z0-9_\.\s]+?)\s*(?:the\s+report\s+and\s+)?", "", working_text, flags=re.IGNORECASE).strip()
                         body_core = clean if len(clean) > 5 else None
 
+        missing_recipient = False
+        if not recipient_query:
+            missing_recipient = True
+            if not clarification_q:
+                clarification_q = "Who should I send it to?"
+
+        if unclear_scheduling and not clarification_q:
+            clarification_q = "Do you want me to send the email now, or schedule it for next week? If scheduled, what day and time?"
+
         return ParsedEmailIntent(
             action=action,
             recipient_query=recipient_query,
@@ -443,11 +486,15 @@ class IntentParser:
             explicit_subject=explicit_subject,
             body_core=body_core,
             temporal_phrase=temporal_phrase,
+            send_temporal_phrase=send_temporal_phrase,
+            content_temporal_phrases=content_temporal_phrases,
             schedule_type=schedule_type,
             schedule_condition=schedule_condition,
             attachment_queries=attachment_queries,
             tone=tone,
             priority=priority,
             is_missing_body_content=missing_content,
+            is_missing_recipient=missing_recipient,
+            is_unclear_scheduling_intent=unclear_scheduling,
             clarification_question=clarification_q
         )

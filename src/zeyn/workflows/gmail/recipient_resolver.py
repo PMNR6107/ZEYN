@@ -50,6 +50,16 @@ class RecipientResolver:
         raw_q = query.strip()
         clean_q = raw_q.lower()
 
+        # Check empty recipient
+        if not clean_q:
+            return ResolvedRecipient(
+                display_name="",
+                email="",
+                resolution_status=ResolutionStatus.UNRESOLVED,
+                resolution_source="EXPLICIT_INPUT",
+                authorization_status=AuthorizationStatus.BLOCKED
+            ), "Who should I send it to?"
+
         # 1. Exact RFC-5322 Email Match
         email_match = re.search(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", raw_q)
         if email_match:
@@ -84,9 +94,9 @@ class RecipientResolver:
             # Ambiguous alias (e.g. multiple "Sam"s)
             candidates = [{"name": c["name"], "email": c["email"], "role": c.get("role", "")} for c in alias_matches]
             options_text = " or ".join([f"{c['name']} ({c['email']})" for c in candidates])
-            q_text = f"Which {raw_q} do you mean: {options_text}?"
+            q_text = f"Which {raw_q.title()} do you mean: {options_text}?"
             return ResolvedRecipient(
-                display_name=raw_q,
+                display_name=raw_q.title(),
                 email="",
                 resolution_status=ResolutionStatus.AMBIGUOUS,
                 resolution_source="ALIAS_MAP",

@@ -291,7 +291,10 @@ class SystemCRuntime:
                     break
 
                 # 3. T2 PRIOR-STATE PROBE: Did the previous attempt already commit?
-                prior_state = self._probe_prior_state(contract, min_timestamp=db_task.created_at)
+                # Note: No min_timestamp filter — contract params (tax_id, company_name) are
+                # already unique enough. A 10s window was narrower than browser startup time
+                # (~11s), causing the guard to silently miss preseeded records.
+                prior_state = self._probe_prior_state(contract)
                 if prior_state:
                     adopted_ref = prior_state.get("reference_id") or prior_state.get("update_id")
                     if adopted_ref:

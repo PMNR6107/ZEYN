@@ -15,6 +15,7 @@ from src.zeyn.workflows.gmail.schema import (
     EmailTone,
     ResolvedRecipient,
 )
+from src.zeyn.intelligence.temporal_resolver import substitute_temporal_phrases
 
 
 class EmailContentCompiler:
@@ -58,10 +59,12 @@ class EmailContentCompiler:
 
         core_lower = f"{body_core or ''} {raw_goal}".lower()
 
-        # Reschedule / Meeting attendance
-        if any(w in core_lower for w in ["won't attend", "wont attend", "will not attend", "not attend", "won't be able to come", "won't be able to attend", "cannot attend", "can't make it", "cannot make it"]):
+        # Reschedule / Meeting attendance / Absence
+        if any(w in core_lower for w in ["won't attend", "wont attend", "will not attend", "not attend", "won't be able to come", "won't be able to attend", "cannot attend", "can't make it", "cannot make it", "be absent", "absent"]):
             if "meeting" in core_lower:
                 return "Unable to Attend Meeting"
+            elif "absent" in core_lower:
+                return "Notice of Absence"
             return "Unable to Attend"
 
         elif "join the meeting" in core_lower or "will attend" in core_lower or "joining the meeting" in core_lower:
@@ -116,16 +119,17 @@ class EmailContentCompiler:
             return "Project Discussion Availability"
 
         # Review Request
-        if "review" in core_lower and ("implementation" in core_lower or "feedback" in core_lower):
+        if ("review" in core_lower or "feedback" in core_lower) and ("implementation" in core_lower or "feedback" in core_lower or "review" in core_lower):
             if "zeyn_ai" in core_lower or "zeyn_ai" in raw_goal.lower():
                 return "Request for ZEYN_AI Implementation Review"
             return "Request for Project Implementation Review"
 
         # ZEYN_AI / Testing / Integration
-        if "zeyn_ai" in core_lower or "integration" in core_lower or "test" in core_lower:
+        has_test_word = bool(re.search(r"\b(?:tests?|testing|tested)\b", core_lower))
+        if "zeyn_ai" in core_lower or "integration" in core_lower or has_test_word:
             if "calendar" in core_lower:
                 return "ZEYN_AI Integration: Next Steps"
-            elif "successfully tested" in core_lower or "completed" in core_lower or "working correctly" in core_lower:
+            elif "successfully tested" in core_lower or "completed" in core_lower or "complete" in core_lower or "working correctly" in core_lower:
                 return "ZEYN_AI Gmail Integration Successfully Tested"
             elif "scheduled" in core_lower:
                 return "Scheduled Gmail Test"
@@ -135,9 +139,9 @@ class EmailContentCompiler:
                 return "Year Resolution Test"
             elif "everything is working" in core_lower or "just testing" in core_lower:
                 return "ZEYN_AI Test - Everything Working"
-            elif "zeyn_ai" in core_lower and "test" in core_lower:
+            elif "zeyn_ai" in core_lower and has_test_word:
                 return "ZEYN_AI Gmail Test"
-            elif "test" in core_lower or "testing" in core_lower:
+            elif has_test_word:
                 return "System Test Update"
 
         # Reports / Documents
@@ -147,6 +151,8 @@ class EmailContentCompiler:
             return "Project Update"
         elif "10 mins late" in core_lower or "running late" in core_lower or "late" in core_lower:
             return "Running a Few Minutes Late"
+        elif "checking if you got" in core_lower or "checking in" in core_lower or "check-in" in core_lower or "previous message" in core_lower:
+            return "Quick Check-In"
 
         # Default fallback
         if tone == EmailTone.FORMAL:
@@ -171,8 +177,22 @@ class EmailContentCompiler:
         """
         content_text = (body_core or "I am reaching out regarding our project.").strip()
 
-        # Clean trailing and leading quotation marks
-        content_text = content_text.strip("\"'")
+        # Clean trailing and leading quotation marks (straight, curly, backticks)
+        content_text = content_text.strip("\"'“”‘’` \t\n")
+        content_text = re.sub(r"\btomoorow\b", "tomorrow", content_text, flags=re.IGNORECASE)
+
+        # Substitute relative temporal phrases (e.g. 'tomorrow' -> 'October 5, 2026')
+        # for clear calendar dates in professional/formal communication, while respecting casual tone
+        is_casual = (tone == EmailTone.CASUAL) or (context and getattr(context, "tone", None) == EmailTone.CASUAL)
+        if not is_casual and not (("moved to" in content_text.lower() or "reschedul" in content_text.lower()) and "meeting" in (content_text.lower() + raw_goal.lower())):
+            ref_dt = getattr(context, "reference_now", None) if context else None
+            user_tz = getattr(context, "timezone", "Asia/Kolkata") if context else "Asia/Kolkata"
+            content_text = substitute_temporal_phrases(
+                content_text,
+                reference_date=ref_dt,
+                user_timezone=user_tz,
+                style="explicit",
+            )
 
         rec_name = recipient.display_name.split()[0] if recipient.display_name else "there"
         if "prof" in recipient.display_name.lower() or "dr." in recipient.display_name.lower():
@@ -219,14 +239,75 @@ class EmailContentCompiler:
             ]
             return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
 
+        # 2B. HOLIDAY / SEVERE WEATHER / CLOSURE ANNOUNCEMENT (Expanded & Articulate)
+        combined_text = (content_text + " " + raw_goal).lower()
+        if ("holiday" in combined_text or "heavy rain" in combined_text or "weather" in combined_text) and not is_casual:
+            date_phrase = "tomorrow"
+            if any(w in combined_text for w in ["tomorrow", "tomoorow", "tommoow", "tmrw"]):
+                ref_dt = getattr(context, "reference_now", None) if context else None
+                user_tz = getattr(context, "timezone", "Asia/Kolkata") if context else "Asia/Kolkata"
+                subbed = substitute_temporal_phrases("tomorrow", reference_date=ref_dt, user_timezone=user_tz, style="natural_explicit")
+                date_phrase = f"tomorrow, {subbed}" if subbed and "tomorrow" not in subbed.lower() else subbed or "tomorrow"
+
+            reason_clause = "due to the heavy rainfall forecast and severe weather alert" if ("rain" in combined_text or "heavy rain" in combined_text) else "as an official holiday"
+
+            body_lines = [
+                f"Dear {rec_name}," if tone == EmailTone.FORMAL else f"Hi {rec_name},",
+                "",
+                "I hope this email finds you well.",
+                "",
+                f"Please be informed that {date_phrase} has been declared a holiday {reason_clause}.",
+                "",
+                "All scheduled academic sessions, classes, lab activities, and institutional meetings for the day stand suspended. Everyone is advised to stay safe indoors and take all necessary precautions against inclement weather.",
+                "",
+                "Any rescheduling announcements or academic updates will be communicated in due course. Please reach out if you have any urgent queries.",
+                "",
+                "Stay safe and take care.",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
+        # 2C. PRESENTATION / PROJECT REVIEW SCHEDULE ANNOUNCEMENT (Expanded & Articulate)
+        if ("presentation" in combined_text or "presetation" in combined_text) and ("schedule" in combined_text or "at 9" in combined_text or "at " in combined_text or "tomorrow" in combined_text) and not is_casual:
+            m_time = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b", combined_text)
+            time_str = m_time.group(0).strip() if m_time else "the scheduled time"
+
+            date_str = "tomorrow"
+            if any(w in combined_text for w in ["tomorrow", "tomoorow", "tommoow", "tmrw"]):
+                ref_dt = getattr(context, "reference_now", None) if context else None
+                user_tz = getattr(context, "timezone", "Asia/Kolkata") if context else "Asia/Kolkata"
+                subbed = substitute_temporal_phrases("tomorrow", reference_date=ref_dt, user_timezone=user_tz, style="natural_explicit")
+                date_str = f"tomorrow, {subbed}" if subbed and "tomorrow" not in subbed.lower() else subbed or "tomorrow"
+
+            body_lines = [
+                f"Dear {rec_name}," if tone == EmailTone.FORMAL else f"Hi {rec_name},",
+                "",
+                "I hope you are doing well.",
+                "",
+                f"I would like to inform you that our Project Presentation has been scheduled for {date_str} at {time_str}.",
+                "",
+                "During this session, we will review the project architecture, recent implementation milestones, and key technical deliverables. All presentation materials and system demonstrations have been prepared.",
+                "",
+                "Please ensure your availability and join on time. If you have any specific agenda points or feedback prior to the presentation, please feel free to share them in advance.",
+                "",
+                "Looking forward to the presentation.",
+                "",
+                "Best regards,",
+                sender_name,
+            ]
+            return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
+
         # 3. CASUAL TONE (e.g. 'bro I will be 10 mins late', 'just testing ZEYN_AI')
         # Preserve casual voice without adding corporate formalities or unnecessary length
         if tone == EmailTone.CASUAL or (context and getattr(context, "tone", None) == EmailTone.CASUAL):
-            salutation = f"Hey {rec_name}," if not re.match(r"^(hey|hi|sup|bro)\b", content_text, re.IGNORECASE) else ""
+            clean_msg = content_text.strip("\"'“”‘’` \t\n")
+            salutation = f"Hey {rec_name}," if not re.match(r"^(hey|hi|sup|bro)\b", clean_msg, re.IGNORECASE) else ""
             if salutation:
-                formatted = f"{salutation}\n\n{content_text}\n\nThanks,\n{sender_name}"
+                formatted = f"{salutation}\n\n{clean_msg}\n\nThanks,\n{sender_name}"
             else:
-                formatted = f"{content_text}\n\nThanks,\n{sender_name}"
+                formatted = f"{clean_msg}\n\nThanks,\n{sender_name}"
             return EmailBody(format=BodyFormat.PLAIN_TEXT, content=formatted.strip())
 
         # 4. FORMAL SPECIAL CASES (Extension request & Thank you)
@@ -353,12 +434,16 @@ class EmailContentCompiler:
             # 5C. MEETING COORDINATION
             elif purpose == "meeting_coordination":
                 time_phrase = f" {dates_and_times[0]}" if dates_and_times else ""
+                if "feedback" in (content_text + " " + raw_goal).lower() or "implementation" in (content_text + " " + raw_goal).lower():
+                    inquiry = f"Are you available for a project discussion to review the latest implementation and share feedback? I would like to quickly sync up with you."
+                else:
+                    inquiry = f"Are you available for a project discussion{time_phrase}? I would like to quickly sync up with you."
                 body_lines = [
                     f"Hi {rec_name},",
                     "",
                     "I hope you are doing well.",
                     "",
-                    f"Are you available for a project discussion{time_phrase}? I would like to quickly sync up with you.",
+                    inquiry,
                     "",
                     "Please let me know what time works best for you.",
                     "",
@@ -401,8 +486,15 @@ class EmailContentCompiler:
                     "",
                 ]
                 if completed_work:
-                    c0 = completed_work[0][0].upper() + completed_work[0][1:]
-                    body_lines.append(f"{c0}.")
+                    formatted_items = []
+                    for cw in completed_work:
+                        cw_clean = cw.strip()
+                        if cw_clean:
+                            cw_formatted = cw_clean[0].upper() + cw_clean[1:]
+                            if not cw_formatted.endswith("."):
+                                cw_formatted += "."
+                            formatted_items.append(cw_formatted)
+                    body_lines.append(" ".join(formatted_items))
                     body_lines.append("")
                 elif content_text:
                     msg = content_text[0].upper() + content_text[1:]
@@ -425,8 +517,22 @@ class EmailContentCompiler:
                 reasons = getattr(context, "reasons", [])
                 dates_and_times = getattr(context, "dates_and_times", [])
                 leave_type = "sick leave" if any("sick" in r.lower() or "unwell" in r.lower() for r in (reasons + [content_text, raw_goal])) else "leave"
-                date_str = dates_and_times[0] if dates_and_times else "tomorrow"
+                
+                # For formal emails involving a date, prefer natural + explicit formatting where appropriate
+                # e.g. "tomorrow, October 5, 2026"
+                nat_plus_exp = getattr(context, "natural_plus_explicit_date", None)
+                if nat_plus_exp:
+                    date_str = nat_plus_exp
+                elif dates_and_times:
+                    date_str = dates_and_times[0]
+                else:
+                    date_str = "tomorrow"
+
                 salutation = salutation_formal if tone == EmailTone.FORMAL else f"Dear {rec_name},"
+                
+                # Check if employee / handover / coverage was explicitly requested in raw_goal (Problem 17)
+                include_handover = any(k in raw_goal.lower() for k in ["employee", "hand over", "handover", "responsibilities", "coverage"])
+
                 body_lines = [
                     salutation,
                     "",
@@ -434,13 +540,18 @@ class EmailContentCompiler:
                     "",
                     f"I am writing to formally request {leave_type} for {date_str} as I am feeling unwell and will be unable to attend work.",
                     "",
-                    "I will ensure that any urgent responsibilities are handed over and will follow up promptly upon my return. Please let me know if any additional details or documentation are needed.",
-                    "",
+                ]
+                if include_handover:
+                    body_lines.extend([
+                        "I will ensure that any urgent responsibilities are handed over and will follow up promptly upon my return. Please let me know if any additional details or documentation are needed.",
+                        "",
+                    ])
+                body_lines.extend([
                     "Thank you for your understanding and support.",
                     "",
                     "Best regards,",
                     sender_name,
-                ]
+                ])
                 return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))
 
         # 6. STANDARD FALLBACK BY TONE
@@ -492,12 +603,18 @@ class EmailContentCompiler:
 
         else:
             msg = content_text[0].upper() + content_text[1:] if content_text else ""
+            if msg and not msg.endswith("."):
+                msg += "."
             body_lines = [
                 f"Hi {rec_name},",
                 "",
-                msg if msg.endswith(".") else msg + ".",
+                "I hope you are doing well.",
                 "",
-                "Best,",
+                msg,
+                "",
+                "Please let me know if you have any questions or if you need any additional information.",
+                "",
+                "Best regards,",
                 sender_name,
             ]
             return EmailBody(format=BodyFormat.PLAIN_TEXT, content="\n".join(body_lines))

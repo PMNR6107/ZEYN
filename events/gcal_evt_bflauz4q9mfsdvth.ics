@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//ZEYN_AI//TaskPilot Calendar v1.0//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:gcal_evt_bflauz4q9mfsdvth@zeyn.ai
+DTSTAMP:20261005T100000Z
+DTSTART:20261005T100000
+DTEND:20261005T103000
+SUMMARY:Meeting with Rahul
+DESCRIPTION:Event created via ZEYN_AI Autonomous Execution Engine.
+Goal: Schedule a meeting with Rahul tomorrow at 10 AM for 30 minutes and remind me 10 mins before and 20 mins before
+Participants: Rahul <2024cse.r270@svce.edu.in>
+ORGANIZER;CN=Manjunath:mailto:manju.papasani@gmail.com
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Rahul:mailto:2024cse.r270@svce.edu.in
+STATUS:CONFIRMED
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Meeting with Rahul in 10 minutes
+TRIGGER:-PT10M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Reminder: Meeting with Rahul in 20 minutes
+TRIGGER:-PT20M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
